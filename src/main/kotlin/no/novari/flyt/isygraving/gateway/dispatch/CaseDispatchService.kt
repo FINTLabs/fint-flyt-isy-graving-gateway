@@ -1,6 +1,5 @@
 package no.novari.flyt.isygraving.gateway.dispatch
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import io.github.oshai.kotlinlogging.KotlinLogging
 import no.novari.flyt.gateway.instance.HistoryClient
 import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService.Companion.INTEGRATION_CASE
@@ -17,6 +16,7 @@ import org.springframework.stereotype.Service
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientResponseException
+import tools.jackson.databind.json.JsonMapper
 
 @Service
 @ConditionalOnProperty(
@@ -30,7 +30,7 @@ class CaseDispatchService(
     private val dispatchContextRepository: DispatchContextRepository,
     private val dispatchReceiptRepository: DispatchReceiptRepository,
     private val historyClient: HistoryClient,
-    private val objectMapper: ObjectMapper,
+    private val jsonMapper: JsonMapper,
 ) {
     fun handleInstanceDispatched(instanceFlowHeaders: InstanceFlowHeaders) {
         val sourceApplicationIntegrationId = instanceFlowHeaders.sourceApplicationIntegrationId
@@ -90,7 +90,7 @@ class CaseDispatchService(
                 sourceApplicationIntegrationId = sourceApplicationIntegrationId,
                 sourceApplicationInstanceId = sourceApplicationInstanceId,
                 callbackUrl = dispatchContext.callbackUrl,
-                payload = objectMapper.writeValueAsString(payload),
+                payload = jsonMapper.writeValueAsString(payload),
             )
 
         dispatchReceiptRepository.save(receipt)
@@ -173,7 +173,7 @@ class CaseDispatchService(
                 )
         }
 
-        val payloadNode = objectMapper.readTree(receipt.payload)
+        val payloadNode = jsonMapper.readTree(receipt.payload)
 
         try {
             restClient
