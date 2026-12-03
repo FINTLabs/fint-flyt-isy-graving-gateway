@@ -78,7 +78,7 @@ class CaseDispatchServiceTest {
     ) {
         val dispatchKey = buildDispatchKey(integrationId, CASE_ID)
         val context = DispatchContextEntity(id = dispatchKey, caseId = CASE_ID, callbackUrl = CALLBACK_URL)
-        val expectedBody = """{"archiveCaseId":"$ARCHIVE_INSTANCE_ID","identifierValue":$expectedIdentifier}"""
+        val expectedBody = """{"archiveCaseId":"$ARCHIVE_INSTANCE_ID","archiveCaseSystemId":$expectedIdentifier}"""
         `when`(contextRepository.findById(dispatchKey)).thenReturn(Optional.of(context))
         callbackServer
             .expect(requestTo(CALLBACK_URL))

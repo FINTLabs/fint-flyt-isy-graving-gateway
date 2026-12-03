@@ -87,7 +87,7 @@ class CaseDispatchService(
                 caseId = dispatchContext.caseId,
                 caseArchiveGuid = dispatchContext.caseArchiveGuid,
                 archiveCaseId = archiveCaseId,
-                identifierValue = archiveCaseClient.getIdentifierValue(archiveCaseId),
+                archiveCaseSystemId = archiveCaseClient.getArchiveCaseSystemId(archiveCaseId),
             )
 
         val receipt =

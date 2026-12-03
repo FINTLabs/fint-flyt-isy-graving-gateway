@@ -9,7 +9,7 @@ import org.springframework.web.client.body
 class ArchiveCaseClient(
     private val restClient: RestClient,
 ) {
-    fun getIdentifierValue(archiveInstanceId: String): Int? =
+    fun getArchiveCaseSystemId(archiveInstanceId: String): Int? =
         try {
             restClient
                 .get()
@@ -27,7 +27,7 @@ class ArchiveCaseClient(
             null
         } catch (ex: RuntimeException) {
             log.atWarn {
-                message = "Archive case lookup failed, sending callback without identifierValue"
+                message = "Archive case lookup failed, sending callback with null archiveCaseSystemId"
                 payload = mapOf("archiveInstanceId" to archiveInstanceId)
                 cause = ex
             }

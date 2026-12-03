@@ -108,7 +108,7 @@ Notes:
 2. Dispatch context is stored in Postgres (`dispatch_context`).
 3. When `instance-dispatched` Kafka events arrive, the service:
    - looks up the case in the archive gateway and uses `null` if the lookup fails or there is no non-negative 32-bit `systemId.identifikatorverdi`,
-   - builds the callback payload for cases and journal posts with `tenant`, `caseId`, `caseArchiveGuid`, `archiveCaseId`, and nullable `identifierValue`,
+   - builds the callback payload for cases and journal posts with `tenant`, `caseId`, `caseArchiveGuid`, `archiveCaseId`, and nullable `archiveCaseSystemId`,
    - sends it to the provided `callback` URL via HTTP PUT,
    - removes the receipt on success and retries failed receipts on a schedule.
 

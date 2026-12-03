@@ -25,7 +25,7 @@ class ArchiveCaseClientTest {
             .expect(requestTo("$LOOKUP_URL?archiveInstanceId=2024%2F123-%5B1%2C2%5D"))
             .andRespond(withSuccess("""{"systemId":{"identifikatorverdi":"1100135266"}}""", MediaType.APPLICATION_JSON))
 
-        assertEquals(1100135266, client.getIdentifierValue("2024/123-[1,2]"))
+        assertEquals(1100135266, client.getArchiveCaseSystemId("2024/123-[1,2]"))
         server.verify()
     }
 
@@ -43,7 +43,7 @@ class ArchiveCaseClientTest {
             .expect(requestTo("$LOOKUP_URL?archiveInstanceId=2024%2F123"))
             .andRespond(withSuccess(body, MediaType.APPLICATION_JSON))
 
-        assertNull(client.getIdentifierValue("2024/123"))
+        assertNull(client.getArchiveCaseSystemId("2024/123"))
         server.verify()
     }
 
@@ -54,7 +54,7 @@ class ArchiveCaseClientTest {
             .expect(requestTo("$LOOKUP_URL?archiveInstanceId=2024%2F123"))
             .andRespond(withStatus(status))
 
-        assertNull(client.getIdentifierValue("2024/123"))
+        assertNull(client.getArchiveCaseSystemId("2024/123"))
         server.verify()
     }
 
