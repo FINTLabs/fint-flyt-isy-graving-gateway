@@ -9,7 +9,7 @@ import org.springframework.web.client.body
 class ArchiveCaseClient(
     private val restClient: RestClient,
 ) {
-    fun getArchiveCaseSystemId(archiveInstanceId: String): Int? =
+    fun getArchiveCaseSystemId(archiveInstanceId: String): String? =
         try {
             restClient
                 .get()
@@ -18,9 +18,9 @@ class ArchiveCaseClient(
                 .body<JsonNode>()
                 ?.path("systemId")
                 ?.path("identifikatorverdi")
+                ?.takeIf { it.isTextual || it.isIntegralNumber }
                 ?.asText()
-                ?.toIntOrNull()
-                ?.takeIf { it >= 0 }
+                ?.takeUnless { it.isBlank() || NEGATIVE_INTEGER.matches(it.trim()) }
         } catch (_: HttpClientErrorException.NotFound) {
             null
         } catch (_: HttpClientErrorException.BadRequest) {
@@ -35,6 +35,7 @@ class ArchiveCaseClient(
         }
 
     companion object {
+        private val NEGATIVE_INTEGER = Regex("-[0-9]+")
         private val log = KotlinLogging.logger {}
     }
 }

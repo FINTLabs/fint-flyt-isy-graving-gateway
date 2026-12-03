@@ -1,6 +1,5 @@
 package no.novari.flyt.isygraving.gateway.dispatch
 
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
@@ -19,13 +18,14 @@ class ArchiveCaseClientTest {
     private val server = MockRestServiceServer.bindTo(builder).build()
     private val client = ArchiveCaseClient(builder.build())
 
-    @Test
-    fun `reads the case system id using the full archive instance id`() {
+    @ParameterizedTest
+    @ValueSource(strings = ["1100135266", "02147483648", "sak-123"])
+    fun `reads the case system id as text using the full archive instance id`(systemId: String) {
         server
             .expect(requestTo("$LOOKUP_URL?archiveInstanceId=2024%2F123-%5B1%2C2%5D"))
-            .andRespond(withSuccess("""{"systemId":{"identifikatorverdi":"1100135266"}}""", MediaType.APPLICATION_JSON))
+            .andRespond(withSuccess("""{"systemId":{"identifikatorverdi":"$systemId"}}""", MediaType.APPLICATION_JSON))
 
-        assertEquals(1100135266, client.getArchiveCaseSystemId("2024/123-[1,2]"))
+        assertEquals(systemId, client.getArchiveCaseSystemId("2024/123-[1,2]"))
         server.verify()
     }
 
@@ -34,11 +34,11 @@ class ArchiveCaseClientTest {
         strings = [
             "{}",
             """{"systemId":null}""",
-            """{"systemId":{"identifikatorverdi":"2147483648"}}""",
+            """{"systemId":{"identifikatorverdi":" "}}""",
             """{"systemId":{"identifikatorverdi":"-1"}}""",
         ],
     )
-    fun `returns no identifier when the case has no non-negative int32 system id`(body: String) {
+    fun `returns no identifier for a missing blank or negative system id`(body: String) {
         server
             .expect(requestTo("$LOOKUP_URL?archiveInstanceId=2024%2F123"))
             .andRespond(withSuccess(body, MediaType.APPLICATION_JSON))

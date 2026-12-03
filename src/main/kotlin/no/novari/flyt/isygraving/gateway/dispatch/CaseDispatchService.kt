@@ -1,6 +1,7 @@
 package no.novari.flyt.isygraving.gateway.dispatch
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
 import io.github.oshai.kotlinlogging.KotlinLogging
 import no.novari.flyt.gateway.instance.HistoryClient
 import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService.Companion.INTEGRATION_CASE
@@ -142,6 +143,11 @@ class CaseDispatchService(
         }
 
         val payloadNode = objectMapper.readTree(receipt.payload)
+        // Receipts queued before the type change can still contain a JSON number.
+        val systemId = payloadNode?.get("archiveCaseSystemId")
+        if (payloadNode is ObjectNode && systemId?.isIntegralNumber == true) {
+            payloadNode.put("archiveCaseSystemId", systemId.asText())
+        }
 
         try {
             restClient

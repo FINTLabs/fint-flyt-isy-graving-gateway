@@ -6,6 +6,7 @@ import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService.Compani
 import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService.Companion.INTEGRATION_JOURNALPOST
 import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService.Companion.buildDispatchKey
 import no.novari.flyt.isygraving.gateway.dispatch.model.DispatchContextEntity
+import no.novari.flyt.isygraving.gateway.dispatch.model.DispatchReceiptEntity
 import no.novari.flyt.isygraving.gateway.dispatch.repository.DispatchContextRepository
 import no.novari.flyt.isygraving.gateway.dispatch.repository.DispatchReceiptRepository
 import no.novari.flyt.kafka.instanceflow.headers.InstanceFlowHeaders
@@ -37,14 +38,16 @@ class CaseDispatchServiceTest {
     private val callbackBuilder = RestClient.builder()
     private val callbackServer = MockRestServiceServer.bindTo(callbackBuilder).build()
     private val contextRepository = mock(DispatchContextRepository::class.java)
+    private val receiptRepository = mock(DispatchReceiptRepository::class.java)
+    private val objectMapper = ObjectMapper()
     private val service =
         CaseDispatchService(
             restClient = callbackBuilder.build(),
             dispatchContextRepository = contextRepository,
-            dispatchReceiptRepository = mock(DispatchReceiptRepository::class.java),
+            dispatchReceiptRepository = receiptRepository,
             historyClient = mock(HistoryClient::class.java),
             archiveCaseClient = ArchiveCaseClient(archiveBuilder.build()),
-            objectMapper = ObjectMapper(),
+            objectMapper = objectMapper,
         )
 
     @ParameterizedTest
@@ -54,7 +57,7 @@ class CaseDispatchServiceTest {
             .expect(requestTo(ARCHIVE_LOOKUP_URL))
             .andRespond(withSuccess("""{"systemId":{"identifikatorverdi":"1100135266"}}""", MediaType.APPLICATION_JSON))
 
-        dispatch(integrationId, 1100135266)
+        dispatch(integrationId, "1100135266")
     }
 
     @ParameterizedTest
@@ -72,19 +75,29 @@ class CaseDispatchServiceTest {
         dispatch(INTEGRATION_JOURNALPOST, null)
     }
 
+    @Test
+    fun `sends a queued numeric system id as text on retry`() {
+        val receipt =
+            DispatchReceiptEntity(
+                callbackUrl = CALLBACK_URL,
+                payload = """{"archiveCaseId":"$ARCHIVE_INSTANCE_ID","archiveCaseSystemId":1100135266}""",
+            )
+        `when`(receiptRepository.findAll()).thenReturn(listOf(receipt))
+        expectCallback("1100135266")
+
+        service.retryFailedDispatches()
+
+        callbackServer.verify()
+    }
+
     private fun dispatch(
         integrationId: String,
-        expectedIdentifier: Int?,
+        expectedIdentifier: String?,
     ) {
         val dispatchKey = buildDispatchKey(integrationId, CASE_ID)
         val context = DispatchContextEntity(id = dispatchKey, caseId = CASE_ID, callbackUrl = CALLBACK_URL)
-        val expectedBody = """{"archiveCaseId":"$ARCHIVE_INSTANCE_ID","archiveCaseSystemId":$expectedIdentifier}"""
         `when`(contextRepository.findById(dispatchKey)).thenReturn(Optional.of(context))
-        callbackServer
-            .expect(requestTo(CALLBACK_URL))
-            .andExpect(method(HttpMethod.PUT))
-            .andExpect(content().json(expectedBody))
-            .andRespond(withNoContent())
+        expectCallback(expectedIdentifier)
 
         service.handleInstanceDispatched(
             InstanceFlowHeaders(
@@ -98,6 +111,16 @@ class CaseDispatchServiceTest {
 
         archiveServer.verify()
         callbackServer.verify()
+    }
+
+    private fun expectCallback(expectedIdentifier: String?) {
+        val systemId = objectMapper.writeValueAsString(expectedIdentifier)
+        val expectedBody = """{"archiveCaseId":"$ARCHIVE_INSTANCE_ID","archiveCaseSystemId":$systemId}"""
+        callbackServer
+            .expect(requestTo(CALLBACK_URL))
+            .andExpect(method(HttpMethod.PUT))
+            .andExpect(content().json(expectedBody))
+            .andRespond(withNoContent())
     }
 
     companion object {
