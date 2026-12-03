@@ -1,6 +1,7 @@
 package no.novari.flyt.isygraving.gateway.dispatch
 
 import com.fasterxml.jackson.databind.JsonNode
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.body
@@ -19,9 +20,21 @@ class ArchiveCaseClient(
                 ?.path("identifikatorverdi")
                 ?.asText()
                 ?.toIntOrNull()
+                ?.takeIf { it >= 0 }
         } catch (_: HttpClientErrorException.NotFound) {
             null
         } catch (_: HttpClientErrorException.BadRequest) {
             null
+        } catch (ex: RuntimeException) {
+            log.atWarn {
+                message = "Archive case lookup failed, sending callback without identifierValue"
+                payload = mapOf("archiveInstanceId" to archiveInstanceId)
+                cause = ex
+            }
+            null
         }
+
+    companion object {
+        private val log = KotlinLogging.logger {}
+    }
 }

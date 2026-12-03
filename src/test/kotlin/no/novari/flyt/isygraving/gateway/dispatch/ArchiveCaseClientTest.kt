@@ -30,8 +30,15 @@ class ArchiveCaseClientTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["{}", """{"systemId":null}""", """{"systemId":{"identifikatorverdi":"2147483648"}}"""])
-    fun `returns no identifier when the case has no int32 system id`(body: String) {
+    @ValueSource(
+        strings = [
+            "{}",
+            """{"systemId":null}""",
+            """{"systemId":{"identifikatorverdi":"2147483648"}}""",
+            """{"systemId":{"identifikatorverdi":"-1"}}""",
+        ],
+    )
+    fun `returns no identifier when the case has no non-negative int32 system id`(body: String) {
         server
             .expect(requestTo("$LOOKUP_URL?archiveInstanceId=2024%2F123"))
             .andRespond(withSuccess(body, MediaType.APPLICATION_JSON))
