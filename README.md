@@ -107,7 +107,8 @@ Notes:
 1. Incoming instances are processed via the Flyt web instance gateway.
 2. Dispatch context is stored in Postgres (`dispatch_context`).
 3. When `instance-dispatched` Kafka events arrive, the service:
-   - builds a payload containing `tenant`, `caseId`, `caseArchiveGuid`, and `archiveCaseId`,
+   - looks up the case in the archive gateway and sends `systemId.identifikatorverdi` as text, using `null` if the lookup fails, the ID is missing or blank, or it is a negative integer,
+   - builds the callback payload for cases and journal posts with `tenant`, `caseId`, `caseArchiveGuid`, `archiveCaseId`, and nullable `archiveCaseSystemId`,
    - sends it to the provided `callback` URL via HTTP PUT,
    - removes the receipt on success and retries failed receipts on a schedule.
 
@@ -124,7 +125,7 @@ Key configuration is in `src/main/resources`:
 - `application-flyt-web-resource-server.yaml`: external API security, authorized source application IDs.
 - `application-flyt-dispatch-web-client.yaml`: dispatch API key header/value.
 - `application-flyt-file-web-client.yaml`: OAuth client for file service.
-- `application-flyt-authorization-client.yaml`: registrations for intgr-conf-service, history-service and
+- `application-flyt-authorization-client.yaml`: registrations for intgr-conf-service, history-service, archive-gateway and
   authorization-service with the shared `fint-flyt-authorization-oauth2-client`.
 - `application-flyt-postgres.yaml`: datasource and Flyway.
 - `application-local-staging.yaml`: local developer defaults (ports, Kafka, Postgres).
@@ -136,6 +137,7 @@ Common environment variables:
 - `NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY`
 - `NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY_HEADER` (defaults to `X-API-KEY`)
 - `novari.flyt.isy-graving.dispatch.enabled` (defaults to `true`, disabled in `local-staging`)
+- `novari.flyt.archive-gateway-url` (defaults to `http://fint-flyt-archive-gateway:8080` with the current servlet context path)
 
 ## Local development
 1. Start Postgres (localhost:5442) and Kafka (localhost:9092):

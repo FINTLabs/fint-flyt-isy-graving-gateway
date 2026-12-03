@@ -5,4 +5,5 @@ data class CaseDispatchPayload(
     val caseId: String,
     val caseArchiveGuid: String,
     val archiveCaseId: String,
+    val archiveCaseSystemId: String? = null,
 )
