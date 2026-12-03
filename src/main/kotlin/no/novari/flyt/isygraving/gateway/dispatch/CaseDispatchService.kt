@@ -30,6 +30,7 @@ class CaseDispatchService(
     private val dispatchContextRepository: DispatchContextRepository,
     private val dispatchReceiptRepository: DispatchReceiptRepository,
     private val historyClient: HistoryClient,
+    private val archiveCaseClient: ArchiveCaseClient,
     private val objectMapper: ObjectMapper,
 ) {
     fun handleInstanceDispatched(instanceFlowHeaders: InstanceFlowHeaders) {
@@ -59,30 +60,35 @@ class CaseDispatchService(
             dispatchContextRepository.findById(dispatchKey).orElse(null)
                 ?: error("Missing dispatch context for sourceApplicationInstanceId=$sourceApplicationInstanceId")
 
-        val payload =
+        val archiveCaseId =
             when (sourceApplicationIntegrationId) {
                 INTEGRATION_CASE -> {
-                    buildCasePayload(
-                        instanceFlowHeaders,
-                        dispatchContext.caseId,
-                        dispatchContext.caseArchiveGuid,
-                        dispatchContext.tenant,
-                    )
+                    instanceFlowHeaders.archiveInstanceId
+                        ?: historyClient.getArchiveInstanceId(
+                            instanceFlowHeaders.sourceApplicationId,
+                            dispatchContext.caseId,
+                        )
+                        ?: error("Missing archiveCaseId for caseId=${dispatchContext.caseId}")
                 }
 
                 INTEGRATION_JOURNALPOST -> {
-                    buildJournalPostPayload(
-                        instanceFlowHeaders,
-                        dispatchContext.caseId,
-                        dispatchContext.caseArchiveGuid,
-                        dispatchContext.tenant,
-                    )
+                    instanceFlowHeaders.archiveInstanceId
+                        ?: error("Missing archiveInstanceId for journalpost caseId=${dispatchContext.caseId}")
                 }
 
                 else -> {
                     error("Unsupported sourceApplicationIntegrationId=$sourceApplicationIntegrationId")
                 }
             }
+
+        val payload =
+            CaseDispatchPayload(
+                tenant = dispatchContext.tenant,
+                caseId = dispatchContext.caseId,
+                caseArchiveGuid = dispatchContext.caseArchiveGuid,
+                archiveCaseId = archiveCaseId,
+                identifierValue = archiveCaseClient.getIdentifierValue(archiveCaseId),
+            )
 
         val receipt =
             DispatchReceiptEntity(
@@ -123,44 +129,6 @@ class CaseDispatchService(
                 }
             }
         }
-    }
-
-    private fun buildCasePayload(
-        instanceFlowHeaders: InstanceFlowHeaders,
-        caseId: String,
-        caseArchiveGuid: String,
-        tenant: String,
-    ): CaseDispatchPayload {
-        val sourceApplicationId = instanceFlowHeaders.sourceApplicationId
-        val archiveCaseId =
-            instanceFlowHeaders.archiveInstanceId
-                ?: historyClient.getArchiveInstanceId(sourceApplicationId, caseId)
-                ?: error("Missing archiveCaseId for caseId=$caseId")
-
-        return CaseDispatchPayload(
-            tenant = tenant,
-            caseId = caseId,
-            caseArchiveGuid = caseArchiveGuid,
-            archiveCaseId = archiveCaseId,
-        )
-    }
-
-    private fun buildJournalPostPayload(
-        instanceFlowHeaders: InstanceFlowHeaders,
-        caseId: String,
-        caseArchiveGuid: String,
-        tenant: String,
-    ): CaseDispatchPayload {
-        val archiveCaseId =
-            instanceFlowHeaders.archiveInstanceId
-                ?: error("Missing archiveInstanceId for journalpost caseId=$caseId")
-
-        return CaseDispatchPayload(
-            tenant = tenant,
-            caseId = caseId,
-            caseArchiveGuid = caseArchiveGuid,
-            archiveCaseId = archiveCaseId,
-        )
     }
 
     private fun dispatchReceipt(receipt: DispatchReceiptEntity) {
