@@ -8,11 +8,12 @@ novari:
         api-key: ${NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY:}
         api-key-header: ${NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY_HEADER:X-API-KEY}
     file-service-url: http://localhost:8091
-    web-instance-gateway:
+    history-service-url: http://localhost:8083
+    gateway-starter:
       check-integration-exists: false
   kafka:
-    default-replicas: 1
     topic:
+      default-replicas: 1
       org-id: novari-no
 spring:
   kafka:

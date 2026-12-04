@@ -1,38 +1,27 @@
-import com.github.benmanes.gradle.versions.updates.DependencyUpdatesTask
-
 buildscript {
-    repositories {
-        gradlePluginPortal()
-    }
     dependencies {
-        classpath(platform("com.fasterxml.jackson:jackson-bom:2.23.0"))
         constraints {
-            classpath("org.apache.httpcomponents.client5:httpclient5:5.6.5")
-            classpath("org.apache.httpcomponents.core5:httpcore5:5.5")
-            classpath("org.apache.httpcomponents.core5:httpcore5-h2:5.5")
-            classpath("org.apache.commons:commons-lang3:3.22.0")
+            classpath(libs.commons.lang3) {
+                because("Fixes CVE-2025-48924 in spring-boot-buildpack-platform")
+            }
         }
     }
 }
 
 plugins {
-    kotlin("jvm") version "2.4.10"
-    kotlin("plugin.spring") version "2.4.10"
-    kotlin("plugin.jpa") version "2.4.10"
-    id("org.springframework.boot") version "3.5.16"
-    id("io.spring.dependency-management") version "1.1.7"
-    id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
-    id("io.github.ben-manes.versions") version "0.67.0"
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.spring)
+    alias(libs.plugins.kotlin.jpa)
+    alias(libs.plugins.spring.boot)
+    alias(libs.plugins.ktlint)
 }
 
 group = "no.novari"
 version = "0.0.1-SNAPSHOT"
 
-var springdocOpenApiVersion = "2.10.1"
-
 java {
     toolchain {
-        languageVersion.set(JavaLanguageVersion.of(25))
+        languageVersion = JavaLanguageVersion.of(25)
     }
 }
 
@@ -42,88 +31,69 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 repositories {
-    mavenLocal()
-    maven(url = "https://repo.fintlabs.no/releases")
     mavenCentral()
+    maven {
+        url = uri("https://repo.fintlabs.no/releases")
+    }
+    mavenLocal()
 }
 
 tasks.jar {
     isEnabled = false
 }
 
-extra["commons-lang3.version"] = "3.21.0"
-extra["httpclient5.version"] = "5.6.3"
-extra["httpcore5.version"] = "5.4.4"
-extra["jackson-bom.version"] = "2.22.4"
-extra["log4j2.version"] = "2.26.1"
-extra["postgresql.version"] = "42.7.12"
-extra["tomcat.version"] = "10.1.59"
-
 dependencyLocking {
     lockAllConfigurations()
 }
 
 dependencies {
+    // A platform instead of the dependency-management plugin, which puts Boot's Kotlin on ktlint's classpath.
+    implementation(platform(libs.spring.boot.dependencies))
+
     constraints {
-        implementation("at.yawk.lz4:lz4-java:1.14.1") {
-            because("Fixes CVE-2026-59949 in the kafka-clients transitive dependency")
-        }
-        implementation("org.xerial.snappy:snappy-java:1.1.10.12") {
-            because("Fixes CVE-2026-93451, CVE-2026-108106 and CVE-2026-116590 in kafka-clients")
+        ktlint(libs.logback.core) {
+            because(
+                "ktlint 1.8.0 brings logback-core 1.3.16, which has CVE-2026-1225, CVE-2026-9828 and CVE-2026-10532. " +
+                    "Only the ktlint tool classpath",
+            )
         }
     }
+
     implementation("org.springframework.boot:spring-boot-starter-actuator")
-    implementation("org.springframework.boot:spring-boot-starter-web")
-    implementation("org.springframework.boot:spring-boot-starter-aop")
-    implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
-
-    implementation("org.flywaydb:flyway-core")
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation("org.flywaydb:flyway-database-postgresql")
-    runtimeOnly("org.postgresql:postgresql")
-
+    implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
-    implementation("io.github.oshai:kotlin-logging-jvm:8.0.7")
+    implementation("tools.jackson.module:jackson-module-kotlin")
+    implementation(libs.kotlin.logging)
+    implementation(libs.springdoc.openapi.webmvc.ui)
 
-    implementation("no.novari:flyt-gateway-starter:5.0.0")
-    implementation("no.novari:flyt-cache:3.0.1")
-
-    // Springdoc 3.x targets Spring Boot 4.x; keep 2.x for Boot 3.5.x compatibility.
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:$springdocOpenApiVersion")
+    implementation(libs.flyt.gateway.starter)
 
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
-
-    // Pinned to 8.x: 9.x pulls in Jackson 3 (tools.jackson), while Spring Boot 3.5 uses Jackson 2
-    runtimeOnly("net.logstash.logback:logstash-logback-encoder:8.1")
+    runtimeOnly("org.postgresql:postgresql")
+    runtimeOnly(libs.logstash.logback.encoder)
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation(libs.mockito.kotlin)
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-}
-
-kotlin {
-    compilerOptions {
-        freeCompilerArgs.addAll(listOf("-Xjsr305=strict"))
-    }
+    testImplementation("org.springframework.boot:spring-boot-testcontainers")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
 }
 
 ktlint {
-    version.set("1.8.0")
+    version = libs.versions.ktlint.cli
 }
 
 tasks.test {
     useJUnitPlatform()
 }
 
-fun isNonStable(version: String): Boolean {
-    val stableKeyword = listOf("RELEASE", "FINAL", "GA").any { version.uppercase().contains(it) }
-    val regex = "^[0-9,.v-]+(-r)?$".toRegex()
-    val isStable = stableKeyword || regex.matches(version)
-    return !isStable
-}
-
-tasks.named<DependencyUpdatesTask>("dependencyUpdates") {
-    rejectVersionIf {
-        isNonStable(candidate.version)
-    }
+tasks.named("check") {
+    dependsOn("ktlintCheck")
 }

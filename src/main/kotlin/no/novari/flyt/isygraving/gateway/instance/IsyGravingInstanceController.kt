@@ -7,10 +7,9 @@ import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService
 import no.novari.flyt.isygraving.gateway.instance.model.CaseInstance
 import no.novari.flyt.isygraving.gateway.instance.model.CaseStatus
 import no.novari.flyt.isygraving.gateway.instance.model.JournalPostInstance
-import no.novari.flyt.webresourceserver.UrlPaths.EXTERNAL_API
+import no.novari.flyt.security.UrlPaths.EXTERNAL_API
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
-import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -29,11 +28,10 @@ class IsyGravingInstanceController(
 ) {
     @GetMapping("{sourceApplicationInstanceId}/status")
     fun getCaseStatus(
-        authentication: Authentication,
         @PathVariable sourceApplicationInstanceId: String,
     ): ResponseEntity<CaseStatus> =
         caseStatusService
-            .getCaseStatus(authentication, sourceApplicationInstanceId)
+            .getCaseStatus(sourceApplicationInstanceId)
             ?.let { ResponseEntity.ok(it) }
             ?: throw ResponseStatusException(
                 HttpStatus.NOT_FOUND,
@@ -43,16 +41,14 @@ class IsyGravingInstanceController(
     @PostMapping("case")
     fun postCase(
         @Valid @RequestBody caseInstance: CaseInstance,
-        authentication: Authentication,
     ): ResponseEntity<Void> =
         caseInstanceProcessor
-            .processInstance(authentication, caseInstance)
+            .processInstance(caseInstance)
             .also { dispatchContextService.save(caseInstance) }
 
     @PostMapping("journalpost")
     fun postJournalPost(
         @Valid @RequestBody journalPostInstance: JournalPostInstance,
-        authentication: Authentication,
     ): ResponseEntity<Void> =
         journalPostInstanceProcessor
             .also {
@@ -70,7 +66,7 @@ class IsyGravingInstanceController(
                             ),
                         )
                 }
-            }.processInstance(authentication, journalPostInstance)
+            }.processInstance(journalPostInstance)
             .also {
                 log.atInfo {
                     message = "Journalpost processed"

@@ -1,170 +1,61 @@
-# fint-flyt-isy-graving-gateway
+# FINT Flyt ISY Graving Gateway
 
-Gateway service for ISY Graving instances in the Flyt ecosystem. It accepts case and journal post payloads, maps them into Flyt web instance objects (including file uploads), and handles callback dispatching when instances are processed.
-
-## What this service does
-- **Receive ISY Graving instances** over HTTP (case and journal post payloads).
-- **Map incoming payloads** to Flyt web instance objects, persisting documents via the file service.
-- **Track dispatch context** so the originating system can be called back when processing completes.
-- **Dispatch callbacks** on `instance-dispatched` Kafka events with retry support.
-- **Expose a status endpoint** for looking up archive case IDs.
+Receives cases and journal posts from ISY Graving, hands them to FINT Flyt through
+[flyt-gateway-starter](https://github.com/FINTLabs/fint-flyt-gateway-starter), and calls ISY Graving back when an
+instance is archived.
+C4 diagrams are in [docs/architecture.md](docs/architecture.md).
 
 ## API
-Base path is `EXTERNAL_API/isygraving/instances` (see `no.novari.flyt.webresourceserver.UrlPaths.EXTERNAL_API`).
 
-### Swagger
-Swagger UI and OpenAPI JSON are scoped to the ISY Graving base path:
-- Swagger UI: `/api/isygraving/instances/swagger-ui`
-- OpenAPI JSON: `/api/isygraving/instances/v3/api-docs`
+| Method | Path                                                             | Description                                                                               |
+|--------|------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| `POST` | `/api/isygraving/instances/case`                                 | Receives a case, with a `callback` URL. `202 Accepted` when it is processed               |
+| `POST` | `/api/isygraving/instances/journalpost`                          | Receives a journal post, with a `callback` URL. `202 Accepted` when it is processed       |
+| `GET`  | `/api/isygraving/instances/{sourceApplicationInstanceId}/status` | The archive case ID of an instance, from history-service. `404` if it is not archived yet |
 
-You can override the base path with:
-- `novari.flyt.isy-graving.swagger.base-path`
-- or `novari.flyt.isy-graving.api.base-path` (default `/api/isygraving/instances`)
+Only tokens from ISY Graving's NAM client are accepted (`novari.flyt.security.external`, source application
+`ISY_GRAVING`). The client ID is read from `fint.flyt.isygraving.sso.client-id`, loaded from the secret
+`fint-flyt-isygraving-oauth2-client`, which authorization-service owns.
 
-### GET `/{sourceApplicationInstanceId}/status`
-Returns archive case status for a previously submitted case.
+Each overlay sets `server.servlet.context-path` to its prefix, for example `/beta/fintlabs-no`, and the ingress forwards
+the full path. The paths above, and `novari.flyt.security.external.paths`, are inside that context path.
 
-Response:
-```json
-{
-  "archiveCaseId": "string"
-}
-```
+## Technology
 
-### POST `/case`
-Submit a case instance.
+Spring Boot 4.2, Jackson 3, Java 25 and Kotlin, with flyt-gateway-starter 6 (versions in `gradle/libs.versions.toml`).
 
-Body (all fields required):
-```json
-{
-  "caseId": "string",
-  "caseArchiveGuid": "string",
-  "tenant": "string",
-  "municipalityName": "string",
-  "caseType": "string",
-  "locationReference": "string",
-  "caseDate": "string",
-  "caseResponsible": "string",
-  "status": "string",
-  "callback": "string"
-}
-```
+The callback is stored in Postgres (`dispatch_context`, Flyway migrations in `src/main/resources/db/migration`). On
+`instance-dispatched`, the gateway looks up the sak in archive-gateway (`/api/intern-klient/arkiv/saker`). The receipt
+(`tenant`, `caseId`, `caseArchiveGuid`, `archiveCaseId` and `archiveCaseSystemId`, the sak's `systemId` as text or
+`null` if the lookup fails) is stored in `dispatch_receipt` and sent with HTTP PUT to the callback URL, with the API key
+from `NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY` in the header `NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY_HEADER` (default
+`X-API-KEY`). Failed receipts are retried on a schedule. `novari.flyt.isy-graving.dispatch.enabled=false` turns this off.
 
-### POST `/journalpost`
-Submit a journal post instance. A `mainDocument` must be present or the request is rejected with 400.
+Swagger UI is at `/api/isygraving/instances/swagger-ui`. It lies under `/api`, where flyt-security-starter only allows
+exact public paths, so each file the UI loads is listed in `novari.flyt.security.public-paths`.
+`IsyGravingApplicationTest` fails if a springdoc upgrade needs another.
 
-Body (all fields required):
-```json
-{
-  "archiveCaseId": "string",
-  "journalEntries": [
-    {
-      "municipalityName": "string",
-      "caseType": "string",
-      "locationReference": "string",
-      "date": "string",
-      "documentType": "string",
-      "caseHandler": "string",
-      "recipients": [
-        {
-          "name": "string",
-          "address": "string",
-          "postalCode": "string",
-          "organizationNumber": "string"
-        }
-      ],
-      "documents": [
-        {
-          "title": "string",
-          "fileName": "string",
-          "mainDocument": true,
-          "lastModified": "string",
-          "status": "string",
-          "mediaType": "string",
-          "documentBase64": "string"
-        }
-      ]
-    }
-  ],
-  "tenant": "string",
-  "caseId": "string",
-  "caseArchiveGuid": "string",
-  "municipalityName": "string",
-  "caseType": "string",
-  "locationReference": "string",
-  "caseDate": "string",
-  "caseResponsible": "string",
-  "status": "string",
-  "callback": "string"
-}
-```
+## Running Locally
 
-Notes:
-- Only the first `journalEntries` element is mapped into the outgoing instance object.
-- The `mainDocument` is uploaded first; remaining documents are treated as attachments.
+Start Kafka on `localhost:9092` with `docker compose up -d` (`--profile tools` adds Kafdrop on http://localhost:19000),
+then run `./gradlew bootRun --args='--spring.profiles.active=local-staging'`.
 
-## Dispatch flow
-1. Incoming instances are processed via the Flyt web instance gateway.
-2. Dispatch context is stored in Postgres (`dispatch_context`).
-3. When `instance-dispatched` Kafka events arrive, the service:
-   - looks up the case in the archive gateway and sends `systemId.identifikatorverdi` as text, using `null` if the lookup fails, the ID is missing or blank, or it is a negative integer,
-   - builds the callback payload for cases and journal posts with `tenant`, `caseId`, `caseArchiveGuid`, `archiveCaseId`, and nullable `archiveCaseSystemId`,
-   - sends it to the provided `callback` URL via HTTP PUT,
-   - removes the receipt on success and retries failed receipts on a schedule.
+- Calls need a token from ISY Graving's NAM client, and `fint.flyt.isygraving.sso.client-id` set to that client ID.
+- The status endpoint asks `fint-flyt-history-service` on `http://localhost:8083`.
+- `docker compose up -d` also starts Postgres on `localhost:5442`. `local-staging` turns the dispatch off.
+- The gateway calls FLYT services with `fint-flyt-authorization-oauth2-client` and file-service with
+  `fint-flyt-file-oauth2-client`, so set `FINT_FLYT_AUTHORIZATION_SSO_CLIENT_ID`,
+  `FINT_FLYT_AUTHORIZATION_SSO_CLIENT_SECRET`, `FINT_SSO_CLIENT_ID` and `FINT_SSO_CLIENT_SECRET` from a beta namespace.
 
-## Data model
-Flyway migrations live in `src/main/resources/db/migration`.
-
-Tables created in `V1__init.sql`:
-- `dispatch_context`: temporary storage for callback details.
-- `dispatch_receipt`: retry queue for failed callbacks.
-
-## Configuration
-Key configuration is in `src/main/resources`:
-- `application.yaml`: base settings and profile includes.
-- `application-flyt-web-resource-server.yaml`: external API security, authorized source application IDs.
-- `application-flyt-dispatch-web-client.yaml`: dispatch API key header/value.
-- `application-flyt-file-web-client.yaml`: OAuth client for file service.
-- `application-flyt-authorization-client.yaml`: registrations for intgr-conf-service, history-service, archive-gateway and
-  authorization-service with the shared `fint-flyt-authorization-oauth2-client`.
-- `application-flyt-postgres.yaml`: datasource and Flyway.
-- `application-local-staging.yaml`: local developer defaults (ports, Kafka, Postgres).
-
-Common environment variables:
-- `fint.database.url`, `fint.database.username`, `fint.database.password`
-- `fint.sso.client-id`, `fint.sso.client-secret`
-- `fint.flyt.authorization.sso.client-id`, `fint.flyt.authorization.sso.client-secret`
-- `NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY`
-- `NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY_HEADER` (defaults to `X-API-KEY`)
-- `novari.flyt.isy-graving.dispatch.enabled` (defaults to `true`, disabled in `local-staging`)
-- `novari.flyt.archive-gateway-url` (defaults to `http://fint-flyt-archive-gateway:8080` with the current servlet context path)
-
-## Local development
-1. Start Postgres (localhost:5442) and Kafka (localhost:9092):
-   ```bash
-   docker compose up -d
-   ```
-   Add `--profile tools` to also start Kafdrop on http://localhost:19000. Kafka topics and the database are empty on every start.
-2. Run the app with the local profile:
-   ```bash
-   ./gradlew bootRun --args='--spring.profiles.active=local-staging'
-   ```
-
-## Build and test
-```bash
-./gradlew build
-```
-
-## Deployment
-Kustomize overlays live in `kustomize/`. The `scripts/generate-overlay.sh` script renders overlay `kustomization.yaml` files from templates for supported environments.
+`./gradlew check` runs the tests and ktlint.
 
 ## Dependency Locking
 
-The build uses [Gradle dependency locking](https://docs.gradle.org/current/userguide/dependency_locking.html), so every build resolves exactly the same direct and transitive versions. The locked versions live in the committed `gradle.lockfile` files. A pull request therefore shows every transitive version change it causes. Gradle plugins are not locked, because Dependabot only updates `gradle.lockfile`; their versions are pinned in the `plugins` block instead.
+The build uses [Gradle dependency locking](https://docs.gradle.org/current/userguide/dependency_locking.html), so every build resolves exactly the same direct and transitive versions. The locked versions live in the committed `gradle.lockfile` files. A pull request therefore shows every transitive version change it causes. Gradle plugins are not locked, because Dependabot only updates `gradle.lockfile`; their versions are pinned in `gradle/libs.versions.toml` instead.
 
 **Automatic (Dependabot):** Dependabot updates the lockfiles in its own pull requests, so no manual step is needed. If two Dependabot pull requests conflict in a lockfile, Dependabot rebases the remaining one after the first is merged. If it does not, comment `@dependabot recreate` on the pull request.
 
-**Manual:** Any change you make by hand that affects dependency resolution requires regenerating the lockfiles. That covers versions, `extra[...]` properties, constraints, and adding or removing a dependency:
+**Manual:** Any change you make by hand that affects dependency resolution requires regenerating the lockfiles. That covers versions, constraints, and adding or removing a dependency:
 
 ```bash
 ./gradlew dependencies --write-locks
