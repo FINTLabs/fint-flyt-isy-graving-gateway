@@ -25,9 +25,10 @@ the full path. The paths above, and `novari.flyt.security.external.paths`, are i
 Spring Boot 4.2, Jackson 3, Java 25 and Kotlin, with flyt-gateway-starter 6 (versions in `gradle/libs.versions.toml`).
 
 The callback is stored in Postgres (`dispatch_context`, Flyway migrations in `src/main/resources/db/migration`). On
-`instance-dispatched`, the receipt (`tenant`, `caseId`, `caseArchiveGuid`, `archiveCaseId`) is stored in
-`dispatch_receipt` and sent with HTTP PUT to the callback URL, with the API key from
-`NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY` in the header `NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY_HEADER` (default
+`instance-dispatched`, the gateway looks up the sak in archive-gateway (`/api/intern-klient/arkiv/saker`). The receipt
+(`tenant`, `caseId`, `caseArchiveGuid`, `archiveCaseId` and `archiveCaseSystemId`, the sak's `systemId` as text or
+`null` if the lookup fails) is stored in `dispatch_receipt` and sent with HTTP PUT to the callback URL, with the API key
+from `NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY` in the header `NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY_HEADER` (default
 `X-API-KEY`). Failed receipts are retried on a schedule. `novari.flyt.isy-graving.dispatch.enabled=false` turns this off.
 
 Swagger UI is at `/api/isygraving/instances/swagger-ui`. It lies under `/api`, where flyt-security-starter only allows

@@ -17,6 +17,7 @@ import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientResponseException
 import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ObjectNode
 
 @Service
 @ConditionalOnProperty(
@@ -30,6 +31,7 @@ class CaseDispatchService(
     private val dispatchContextRepository: DispatchContextRepository,
     private val dispatchReceiptRepository: DispatchReceiptRepository,
     private val historyClient: HistoryClient,
+    private val archiveCaseClient: ArchiveCaseClient,
     private val jsonMapper: JsonMapper,
 ) {
     fun handleInstanceDispatched(instanceFlowHeaders: InstanceFlowHeaders) {
@@ -59,30 +61,35 @@ class CaseDispatchService(
             dispatchContextRepository.findById(dispatchKey).orElse(null)
                 ?: error("Missing dispatch context for sourceApplicationInstanceId=$sourceApplicationInstanceId")
 
-        val payload =
+        val archiveCaseId =
             when (sourceApplicationIntegrationId) {
                 INTEGRATION_CASE -> {
-                    buildCasePayload(
-                        instanceFlowHeaders,
-                        dispatchContext.caseId,
-                        dispatchContext.caseArchiveGuid,
-                        dispatchContext.tenant,
-                    )
+                    instanceFlowHeaders.archiveInstanceId
+                        ?: historyClient.getArchiveInstanceId(
+                            instanceFlowHeaders.sourceApplicationId,
+                            dispatchContext.caseId,
+                        )
+                        ?: error("Missing archiveCaseId for caseId=${dispatchContext.caseId}")
                 }
 
                 INTEGRATION_JOURNALPOST -> {
-                    buildJournalPostPayload(
-                        instanceFlowHeaders,
-                        dispatchContext.caseId,
-                        dispatchContext.caseArchiveGuid,
-                        dispatchContext.tenant,
-                    )
+                    instanceFlowHeaders.archiveInstanceId
+                        ?: error("Missing archiveInstanceId for journalpost caseId=${dispatchContext.caseId}")
                 }
 
                 else -> {
                     error("Unsupported sourceApplicationIntegrationId=$sourceApplicationIntegrationId")
                 }
             }
+
+        val payload =
+            CaseDispatchPayload(
+                tenant = dispatchContext.tenant,
+                caseId = dispatchContext.caseId,
+                caseArchiveGuid = dispatchContext.caseArchiveGuid,
+                archiveCaseId = archiveCaseId,
+                archiveCaseSystemId = archiveCaseClient.getArchiveCaseSystemId(archiveCaseId),
+            )
 
         val receipt =
             DispatchReceiptEntity(
@@ -125,44 +132,6 @@ class CaseDispatchService(
         }
     }
 
-    private fun buildCasePayload(
-        instanceFlowHeaders: InstanceFlowHeaders,
-        caseId: String,
-        caseArchiveGuid: String,
-        tenant: String,
-    ): CaseDispatchPayload {
-        val sourceApplicationId = instanceFlowHeaders.sourceApplicationId
-        val archiveCaseId =
-            instanceFlowHeaders.archiveInstanceId
-                ?: historyClient.getArchiveInstanceId(sourceApplicationId, caseId)
-                ?: error("Missing archiveCaseId for caseId=$caseId")
-
-        return CaseDispatchPayload(
-            tenant = tenant,
-            caseId = caseId,
-            caseArchiveGuid = caseArchiveGuid,
-            archiveCaseId = archiveCaseId,
-        )
-    }
-
-    private fun buildJournalPostPayload(
-        instanceFlowHeaders: InstanceFlowHeaders,
-        caseId: String,
-        caseArchiveGuid: String,
-        tenant: String,
-    ): CaseDispatchPayload {
-        val archiveCaseId =
-            instanceFlowHeaders.archiveInstanceId
-                ?: error("Missing archiveInstanceId for journalpost caseId=$caseId")
-
-        return CaseDispatchPayload(
-            tenant = tenant,
-            caseId = caseId,
-            caseArchiveGuid = caseArchiveGuid,
-            archiveCaseId = archiveCaseId,
-        )
-    }
-
     private fun dispatchReceipt(receipt: DispatchReceiptEntity) {
         log.atDebug {
             message = "Dispatching receipt via PUT"
@@ -174,6 +143,11 @@ class CaseDispatchService(
         }
 
         val payloadNode = jsonMapper.readTree(receipt.payload)
+        // Receipts queued before the type change can still contain a JSON number.
+        val systemId = payloadNode?.get("archiveCaseSystemId")
+        if (payloadNode is ObjectNode && systemId?.isIntegralNumber == true) {
+            payloadNode.put("archiveCaseSystemId", systemId.asString())
+        }
 
         try {
             restClient
