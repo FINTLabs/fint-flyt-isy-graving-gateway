@@ -11,7 +11,10 @@ C4 diagrams are in [docs/architecture.md](docs/architecture.md).
 |--------|------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
 | `POST` | `/api/isygraving/instances/case`                                 | Receives a case, with a `callback` URL. `202 Accepted` when it is processed               |
 | `POST` | `/api/isygraving/instances/journalpost`                          | Receives a journal post, with a `callback` URL. `202 Accepted` when it is processed       |
-| `GET`  | `/api/isygraving/instances/{sourceApplicationInstanceId}/status` | The archive case ID of an instance, from history-service. `404` if it is not archived yet |
+| `GET`  | `/api/isygraving/instances/{sourceApplicationInstanceId}/status` | Returns `archiveCaseId` and nullable `archiveCaseSystemId`. `404` if the instance is not archived yet |
+
+The status endpoint returns `archiveCaseId` from history-service and looks up `archiveCaseSystemId` in archive-gateway.
+The system ID is text when available and `null` when missing or when the archive lookup fails.
 
 Only tokens from ISY Graving's NAM client are accepted (`novari.flyt.security.external`, source application
 `ISY_GRAVING`). The client ID is read from `fint.flyt.isygraving.sso.client-id`, loaded from the secret
@@ -41,7 +44,8 @@ Start Kafka on `localhost:9092` with `docker compose up -d` (`--profile tools` a
 then run `./gradlew bootRun --args='--spring.profiles.active=local-staging'`.
 
 - Calls need a token from ISY Graving's NAM client, and `fint.flyt.isygraving.sso.client-id` set to that client ID.
-- The status endpoint asks `fint-flyt-history-service` on `http://localhost:8083`.
+- The status endpoint asks `fint-flyt-history-service` on `http://localhost:8083`. Set `novari.flyt.archive-gateway-url`
+  to the archive gateway's base URL to resolve `archiveCaseSystemId` locally.
 - `docker compose up -d` also starts Postgres on `localhost:5442`. `local-staging` turns the dispatch off.
 - The gateway calls FLYT services with `fint-flyt-authorization-oauth2-client` and file-service with
   `fint-flyt-file-oauth2-client`, so set `FINT_FLYT_AUTHORIZATION_SSO_CLIENT_ID`,

@@ -18,8 +18,11 @@ import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
+import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -65,7 +68,7 @@ class IsyGravingApplicationTest {
         client: String,
         expectedStatus: Int,
     ) {
-        whenever(caseStatusService.getCaseStatus("instance-1")).thenReturn(CaseStatus("2026/1"))
+        whenever(caseStatusService.getCaseStatus("instance-1")).thenReturn(CaseStatus("2026/1", "00123"))
         // NAM sets aud to the client that asked for a client_credentials token.
         whenever(jwtDecoder.decode(any())).thenReturn(
             Jwt
@@ -78,16 +81,19 @@ class IsyGravingApplicationTest {
                 .build(),
         )
 
-        val response =
+        val result =
             mvc
                 .perform(
                     get("$CONTEXT_PATH$API_BASE/instance-1/status")
                         .contextPath(CONTEXT_PATH)
                         .header("Authorization", "Bearer token"),
-                ).andReturn()
-                .response
+                ).andExpect(status().`is`(expectedStatus))
 
-        assertThat(response.status).isEqualTo(expectedStatus)
+        if (expectedStatus == 200) {
+            result.andExpect(
+                content().json("""{"archiveCaseId":"2026/1","archiveCaseSystemId":"00123"}""", JsonCompareMode.STRICT),
+            )
+        }
     }
 
     @Test

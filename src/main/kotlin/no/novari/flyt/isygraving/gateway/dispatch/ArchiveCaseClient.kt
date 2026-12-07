@@ -27,7 +27,7 @@ class ArchiveCaseClient(
             null
         } catch (ex: RuntimeException) {
             log.atWarn {
-                message = "Archive case lookup failed, sending callback with null archiveCaseSystemId"
+                message = "Could not look up the archive case system ID"
                 payload = mapOf("archiveInstanceId" to archiveInstanceId)
                 cause = ex
             }
