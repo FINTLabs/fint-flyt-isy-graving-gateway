@@ -1,7 +1,5 @@
 package no.novari.flyt.isygraving.gateway.dispatch
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import io.github.oshai.kotlinlogging.KotlinLogging
 import no.novari.flyt.gateway.instance.HistoryClient
 import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService.Companion.INTEGRATION_CASE
@@ -18,6 +16,8 @@ import org.springframework.stereotype.Service
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientResponseException
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ObjectNode
 
 @Service
 @ConditionalOnProperty(
@@ -32,7 +32,7 @@ class CaseDispatchService(
     private val dispatchReceiptRepository: DispatchReceiptRepository,
     private val historyClient: HistoryClient,
     private val archiveCaseClient: ArchiveCaseClient,
-    private val objectMapper: ObjectMapper,
+    private val jsonMapper: JsonMapper,
 ) {
     fun handleInstanceDispatched(instanceFlowHeaders: InstanceFlowHeaders) {
         val sourceApplicationIntegrationId = instanceFlowHeaders.sourceApplicationIntegrationId
@@ -97,7 +97,7 @@ class CaseDispatchService(
                 sourceApplicationIntegrationId = sourceApplicationIntegrationId,
                 sourceApplicationInstanceId = sourceApplicationInstanceId,
                 callbackUrl = dispatchContext.callbackUrl,
-                payload = objectMapper.writeValueAsString(payload),
+                payload = jsonMapper.writeValueAsString(payload),
             )
 
         dispatchReceiptRepository.save(receipt)
@@ -142,11 +142,11 @@ class CaseDispatchService(
                 )
         }
 
-        val payloadNode = objectMapper.readTree(receipt.payload)
+        val payloadNode = jsonMapper.readTree(receipt.payload)
         // Receipts queued before the type change can still contain a JSON number.
         val systemId = payloadNode?.get("archiveCaseSystemId")
         if (payloadNode is ObjectNode && systemId?.isIntegralNumber == true) {
-            payloadNode.put("archiveCaseSystemId", systemId.asText())
+            payloadNode.put("archiveCaseSystemId", systemId.asString())
         }
 
         try {

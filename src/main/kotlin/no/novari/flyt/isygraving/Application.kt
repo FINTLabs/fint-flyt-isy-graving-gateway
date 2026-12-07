@@ -1,10 +1,10 @@
-package no.novari.flyt
+package no.novari.flyt.isygraving
 
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
 import org.springframework.scheduling.annotation.EnableScheduling
 
-@SpringBootApplication(scanBasePackages = ["no.novari"])
+@SpringBootApplication
 @EnableScheduling
 class Application
 

@@ -1,10 +1,10 @@
 package no.novari.flyt.isygraving.gateway.dispatch
 
-import com.fasterxml.jackson.databind.JsonNode
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.body
+import tools.jackson.databind.JsonNode
 
 class ArchiveCaseClient(
     private val restClient: RestClient,
@@ -18,8 +18,8 @@ class ArchiveCaseClient(
                 .body<JsonNode>()
                 ?.path("systemId")
                 ?.path("identifikatorverdi")
-                ?.takeIf { it.isTextual || it.isIntegralNumber }
-                ?.asText()
+                ?.takeIf { it.isString || it.isIntegralNumber }
+                ?.asString()
                 ?.takeUnless { it.isBlank() || NEGATIVE_INTEGER.matches(it.trim()) }
         } catch (_: HttpClientErrorException.NotFound) {
             null

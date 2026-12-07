@@ -1,0 +1,20 @@
+novari:
+  flyt:
+    security:
+      external:
+        paths: /api/isygraving/**
+        source-application: ISY_GRAVING
+      # Swagger UI under /api, so only exact routes may be public. IsyGravingApplicationTest fails if the UI needs another.
+      public-paths:
+        - /api/isygraving/instances/swagger-ui
+        - /api/isygraving/instances/swagger-ui/index.html
+        - /api/isygraving/instances/swagger-ui/index.css
+        - /api/isygraving/instances/swagger-ui/swagger-ui.css
+        - /api/isygraving/instances/swagger-ui/swagger-ui-bundle.js
+        - /api/isygraving/instances/swagger-ui/swagger-ui-standalone-preset.js
+        - /api/isygraving/instances/swagger-ui/swagger-initializer.js
+        - /api/isygraving/instances/swagger-ui/favicon-16x16.png
+        - /api/isygraving/instances/swagger-ui/favicon-32x32.png
+        - /api/isygraving/instances/v3/api-docs
+        - /api/isygraving/instances/v3/api-docs/swagger-config
+        - /api/isygraving/instances/v3/api-docs.yaml

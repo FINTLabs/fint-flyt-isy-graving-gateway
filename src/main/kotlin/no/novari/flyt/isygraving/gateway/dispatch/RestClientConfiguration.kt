@@ -3,7 +3,7 @@ package no.novari.flyt.isygraving.gateway.dispatch
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder
-import org.springframework.boot.http.client.ClientHttpRequestFactorySettings
+import org.springframework.boot.http.client.HttpClientSettings
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.client.ClientHttpRequestInterceptor
@@ -38,7 +38,7 @@ class RestClientConfiguration {
         builder: RestClient.Builder,
         @Qualifier("internalClientAuthorizedClientManager") authorizedClientManager: OAuth2AuthorizedClientManager,
         requestFactoryBuilder: ClientHttpRequestFactoryBuilder<*>,
-        requestFactorySettings: ClientHttpRequestFactorySettings,
+        requestFactorySettings: HttpClientSettings,
         @Value(
             "\${novari.flyt.archive-gateway-url:" +
                 "http://fint-flyt-archive-gateway:8080\${server.servlet.context-path:}}",

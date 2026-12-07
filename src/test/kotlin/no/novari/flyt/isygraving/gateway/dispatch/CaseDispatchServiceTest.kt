@@ -1,6 +1,5 @@
 package no.novari.flyt.isygraving.gateway.dispatch
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import no.novari.flyt.gateway.instance.HistoryClient
 import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService.Companion.INTEGRATION_CASE
 import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService.Companion.INTEGRATION_JOURNALPOST
@@ -28,6 +27,7 @@ import org.springframework.test.web.client.response.MockRestResponseCreators.wit
 import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
 import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
 import org.springframework.web.client.RestClient
+import tools.jackson.databind.json.JsonMapper
 import java.net.SocketTimeoutException
 import java.util.Optional
 import java.util.UUID
@@ -39,7 +39,7 @@ class CaseDispatchServiceTest {
     private val callbackServer = MockRestServiceServer.bindTo(callbackBuilder).build()
     private val contextRepository = mock(DispatchContextRepository::class.java)
     private val receiptRepository = mock(DispatchReceiptRepository::class.java)
-    private val objectMapper = ObjectMapper()
+    private val jsonMapper = JsonMapper()
     private val service =
         CaseDispatchService(
             restClient = callbackBuilder.build(),
@@ -47,7 +47,7 @@ class CaseDispatchServiceTest {
             dispatchReceiptRepository = receiptRepository,
             historyClient = mock(HistoryClient::class.java),
             archiveCaseClient = ArchiveCaseClient(archiveBuilder.build()),
-            objectMapper = objectMapper,
+            jsonMapper = jsonMapper,
         )
 
     @ParameterizedTest
@@ -114,7 +114,7 @@ class CaseDispatchServiceTest {
     }
 
     private fun expectCallback(expectedIdentifier: String?) {
-        val systemId = objectMapper.writeValueAsString(expectedIdentifier)
+        val systemId = jsonMapper.writeValueAsString(expectedIdentifier)
         val expectedBody = """{"archiveCaseId":"$ARCHIVE_INSTANCE_ID","archiveCaseSystemId":$systemId}"""
         callbackServer
             .expect(requestTo(CALLBACK_URL))
