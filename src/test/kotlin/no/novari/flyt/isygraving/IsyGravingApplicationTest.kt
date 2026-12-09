@@ -1,16 +1,21 @@
 package no.novari.flyt.isygraving
 
+import no.novari.flyt.gateway.instance.FileClient
+import no.novari.flyt.gateway.instance.kafka.InstanceErrorEventProducerService
 import no.novari.flyt.isygraving.gateway.instance.CaseStatusService
+import no.novari.flyt.isygraving.gateway.instance.mapping.MissingMainDocumentException
 import no.novari.flyt.isygraving.gateway.instance.model.CaseStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.mockito.kotlin.any
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.MediaType
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.oauth2.jwt.Jwt
@@ -21,6 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Container
@@ -45,6 +51,7 @@ import java.time.Instant
         "fint.flyt.isygraving.sso.client-id=$ISY_GRAVING_CLIENT",
         "NOVARI_FLYT_ISY_GRAVING_DISPATCH_API_KEY=test",
         "server.servlet.context-path=$CONTEXT_PATH",
+        "novari.flyt.gateway-starter.check-integration-exists=false",
     ],
 )
 @AutoConfigureMockMvc
@@ -62,6 +69,12 @@ class IsyGravingApplicationTest {
     @MockitoBean
     private lateinit var caseStatusService: CaseStatusService
 
+    @MockitoBean
+    private lateinit var fileClient: FileClient
+
+    @MockitoBean
+    private lateinit var instanceErrorEvents: InstanceErrorEventProducerService
+
     @ParameterizedTest
     @CsvSource("$ISY_GRAVING_CLIENT, 200", "internal-client, 401", "another-client, 401")
     fun `only the ISY Graving client reaches the ISY Graving routes`(
@@ -69,17 +82,7 @@ class IsyGravingApplicationTest {
         expectedStatus: Int,
     ) {
         whenever(caseStatusService.getCaseStatus("instance-1")).thenReturn(CaseStatus("2026/1", "00123"))
-        // NAM sets aud to the client that asked for a client_credentials token.
-        whenever(jwtDecoder.decode(any())).thenReturn(
-            Jwt
-                .withTokenValue("token")
-                .header("alg", "none")
-                .subject(client)
-                .audience(listOf(client))
-                .issuedAt(Instant.now())
-                .expiresAt(Instant.now().plusSeconds(60))
-                .build(),
-        )
+        whenever(jwtDecoder.decode(any())).thenReturn(token(client))
 
         val result =
             mvc
@@ -94,6 +97,22 @@ class IsyGravingApplicationTest {
                 content().json("""{"archiveCaseId":"2026/1","archiveCaseSystemId":"00123"}""", JsonCompareMode.STRICT),
             )
         }
+    }
+
+    @Test
+    fun `a journal entry without a main document is rejected with 422`() {
+        whenever(jwtDecoder.decode(any())).thenReturn(token(ISY_GRAVING_CLIENT))
+
+        mvc
+            .perform(
+                post("$CONTEXT_PATH$API_BASE/journalpost")
+                    .contextPath(CONTEXT_PATH)
+                    .header("Authorization", "Bearer token")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(JOURNAL_POST_WITHOUT_MAIN_DOCUMENT),
+            ).andExpect(status().isUnprocessableContent)
+
+        verify(instanceErrorEvents).publishInstanceRejectedErrorEvent(any(), any<MissingMainDocumentException>())
     }
 
     @Test
@@ -134,6 +153,17 @@ class IsyGravingApplicationTest {
         assertThat(getWithoutToken("$API_BASE/instance-1/status").status).isEqualTo(401)
     }
 
+    // NAM sets aud to the client that asked for a client_credentials token.
+    private fun token(client: String): Jwt =
+        Jwt
+            .withTokenValue("token")
+            .header("alg", "none")
+            .subject(client)
+            .audience(listOf(client))
+            .issuedAt(Instant.now())
+            .expiresAt(Instant.now().plusSeconds(60))
+            .build()
+
     private fun getWithoutToken(path: String): MockHttpServletResponse =
         mvc.perform(get(CONTEXT_PATH + path).contextPath(CONTEXT_PATH)).andReturn().response
 
@@ -158,3 +188,28 @@ class IsyGravingApplicationTest {
 private const val ISY_GRAVING_CLIENT = "isygraving-client"
 private const val CONTEXT_PATH = "/beta/afk-no"
 private const val API_BASE = "/api/isygraving/instances"
+private const val JOURNAL_POST_WITHOUT_MAIN_DOCUMENT = """
+{
+  "tenant": "more_romsdal", "id": "1715", "caseId": "GT_20260227_1715", "caseType": "Gravetillatelse",
+  "businessArea": "Gravetillatelse", "businessAreaType": "Graving i veibanen",
+  "caseArchiveGuid": "d1aa088b-f3a7-438f-bf4f-be6cc74ac5d6", "municipalityName": "Birkenes",
+  "locationReference": "FV3750", "locationReferenceFull": "FV3750 S1D1 m4435", "locationReferenceFormatted": "Fv.3750",
+  "streetName": "Urdalsveien", "caseDate": "2026-03-13", "caseYear": "2026", "caseResponsible": "admin@isycase.isy.se",
+  "status": "status.beviljat", "statusName": "Innvilget", "archiveCaseId": "2026/123",
+  "callback": "https://localhost:5001/Case/Public/SetArchiveJournalPostReference",
+  "recipients": [
+    { "name": "AmiciviASta", "address": "Slielunden 31 F", "postalCode": "1523", "city": "Moss", "organizationNumber": "998736080" }
+  ],
+  "journalEntries": [
+    {
+      "documentType": "I",
+      "documents": [
+        {
+          "title": "Ok-bilde", "fileName": "Ok-bilde.png", "mainDocument": false, "lastModified": "2026-03-13",
+          "status": "status.beviljat", "mediaType": "image/png", "documentBase64": "ZmlsZTI="
+        }
+      ]
+    }
+  ]
+}
+"""
