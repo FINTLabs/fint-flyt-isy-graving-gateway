@@ -14,6 +14,8 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
@@ -88,6 +90,20 @@ class CaseDispatchServiceTest {
         service.retryFailedDispatches()
 
         callbackServer.verify()
+    }
+
+    @Test
+    fun `keeps the receipt for a later retry when the callback times out`() {
+        val receipt = DispatchReceiptEntity(callbackUrl = CALLBACK_URL, payload = """{"archiveCaseId":"2024/123"}""")
+        `when`(receiptRepository.findAll()).thenReturn(listOf(receipt))
+        callbackServer
+            .expect(requestTo(CALLBACK_URL))
+            .andRespond(withException(SocketTimeoutException("Read timed out")))
+
+        service.retryFailedDispatches()
+
+        callbackServer.verify()
+        verify(receiptRepository, never()).delete(receipt)
     }
 
     private fun dispatch(

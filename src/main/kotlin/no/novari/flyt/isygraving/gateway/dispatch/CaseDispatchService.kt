@@ -13,7 +13,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.MediaType
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
-import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientResponseException
 import tools.jackson.databind.json.JsonMapper
@@ -180,7 +179,6 @@ class CaseDispatchService(
     private fun isPermanentFailure(ex: Exception): Boolean =
         when (ex) {
             is IllegalArgumentException -> true
-            is ResourceAccessException -> true
             is RestClientResponseException -> isPermanentHttpStatus(ex)
             else -> false
         }
