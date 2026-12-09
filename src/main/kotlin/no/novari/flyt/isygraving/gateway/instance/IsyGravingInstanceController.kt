@@ -4,13 +4,14 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.callbacks.Callback
-import io.swagger.v3.oas.annotations.enums.ParameterIn
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import no.novari.flyt.gateway.instance.InstanceProcessor
+import no.novari.flyt.isygraving.gateway.config.OPEN_API_RECEIPT_API_KEY_SCHEME
 import no.novari.flyt.isygraving.gateway.dispatch.CaseDispatchPayload
 import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService
 import no.novari.flyt.isygraving.gateway.instance.model.CaseInstance
@@ -102,14 +103,7 @@ class IsyGravingInstanceController(
                 method = "put",
                 summary = "Archive receipt",
                 description = RECEIPT_DESCRIPTION,
-                parameters = [
-                    Parameter(
-                        name = "X-API-KEY",
-                        `in` = ParameterIn.HEADER,
-                        required = true,
-                        description = "API key agreed with ISY Graving.",
-                    ),
-                ],
+                security = [SecurityRequirement(name = OPEN_API_RECEIPT_API_KEY_SCHEME)],
                 requestBody =
                     OpenApiRequestBody(
                         required = true,
@@ -172,14 +166,7 @@ class IsyGravingInstanceController(
                 method = "put",
                 summary = "Archive receipt",
                 description = RECEIPT_DESCRIPTION,
-                parameters = [
-                    Parameter(
-                        name = "X-API-KEY",
-                        `in` = ParameterIn.HEADER,
-                        required = true,
-                        description = "API key agreed with ISY Graving.",
-                    ),
-                ],
+                security = [SecurityRequirement(name = OPEN_API_RECEIPT_API_KEY_SCHEME)],
                 requestBody =
                     OpenApiRequestBody(
                         required = true,

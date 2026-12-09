@@ -55,7 +55,7 @@ data class JournalPostInstance(
     @field:NotBlank val statusName: String,
     @field:Schema(
         description = "URL Flyt sends the archive receipt to with HTTP PUT when the instance is archived.",
-        example = "https://localhost:5001/Case/Public/SetArchiveCaseReference",
+        example = "https://localhost:5001/Case/Public/SetArchiveJournalPostReference",
     )
     @field:NotBlank val callback: String,
     @field:Schema(
@@ -77,7 +77,7 @@ data class JournalPostInstance(
 data class JournalEntry(
     @field:Schema(description = "Journalpost type: `I` (incoming) or `U` (outgoing).", example = "I")
     @field:NotBlank val documentType: String,
-    @field:Schema(description = "Documents. At least one must have `mainDocument: true`.")
+    @field:Schema(description = "Documents. Exactly one must have `mainDocument: true`.")
     @field:NotEmpty
     @field:Valid val documents: List<Document>,
 )
@@ -105,7 +105,9 @@ data class Document(
     @field:Schema(description = "Tags from ISY Graving.")
     val tags: List<String>? = null,
     @field:Schema(
-        description = "Whether this is the main document. Each journal entry needs at least one; the first is used.",
+        description =
+            "Whether this is the main document. Mark exactly one per journal entry. If more are marked, only " +
+                "the first is archived; the others are dropped.",
         example = "true",
     )
     val mainDocument: Boolean,
