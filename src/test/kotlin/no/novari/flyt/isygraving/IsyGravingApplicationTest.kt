@@ -126,7 +126,10 @@ class IsyGravingApplicationTest {
         assertThat(getWithoutToken("$API_BASE/swagger-ui/swagger-initializer.js").contentAsString)
             .contains("$CONTEXT_PATH$API_BASE/v3/api-docs/swagger-config")
         assertThat(getWithoutToken("$API_BASE/v3/api-docs/swagger-config").status).isEqualTo(200)
-        assertThat(getWithoutToken("$API_BASE/v3/api-docs").status).isEqualTo(200)
+        val apiDocs = getWithoutToken("$API_BASE/v3/api-docs")
+        assertThat(apiDocs.status).isEqualTo(200)
+        // Swagger UI only shows Authorize when the document has a security scheme.
+        assertThat(apiDocs.contentAsString).contains("\"bearerAuth\"")
         assertThat(getWithoutToken("$API_BASE/v3/api-docs.yaml").status).isEqualTo(200)
         assertThat(getWithoutToken("$API_BASE/instance-1/status").status).isEqualTo(401)
     }
