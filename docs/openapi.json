@@ -1,0 +1,705 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "description": "External API for submitting ISY Graving cases and journal posts.",
+    "title": "ISY Graving Gateway API",
+    "version": "v1"
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "description": "Receive ISY Graving cases and journal posts, and retrieve case status.",
+      "name": "Instances"
+    }
+  ],
+  "paths": {
+    "/api/isygraving/instances/case": {
+      "post": {
+        "callbacks": {
+          "archiveReceipt": {
+            "{$request.body#/callback}": {
+              "put": {
+                "description": "Flyt sends this with HTTP PUT to the `callback` URL when the instance is archived. Network errors and 5xx, 408 or 429 answers are retried on a schedule; other 4xx answers stop the retries.",
+                "requestBody": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/CaseDispatchPayload"
+                      }
+                    }
+                  },
+                  "required": true
+                },
+                "responses": {
+                  "2XX": {
+                    "description": "Receipt received."
+                  }
+                },
+                "security": [
+                  {
+                    "receiptApiKey": []
+                  }
+                ],
+                "summary": "Archive receipt"
+              }
+            }
+          }
+        },
+        "description": "Receives an ISY Graving case and maps it to a Flyt instance. When it is archived, Flyt sends a receipt to the `callback` URL (see Callbacks).",
+        "operationId": "postCase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseInstance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Case accepted for processing."
+          },
+          "400": {
+            "description": "Invalid payload."
+          },
+          "401": {
+            "description": "Missing or invalid bearer token, or a token from another client."
+          },
+          "413": {
+            "description": "Request is too large."
+          },
+          "422": {
+            "description": "Case was rejected: validation error, or no active integration for it."
+          },
+          "500": {
+            "description": "File upload or other system error. Send the case again later."
+          }
+        },
+        "summary": "Submit case",
+        "tags": [
+          "Instances"
+        ]
+      }
+    },
+    "/api/isygraving/instances/journalpost": {
+      "post": {
+        "callbacks": {
+          "archiveReceipt": {
+            "{$request.body#/callback}": {
+              "put": {
+                "description": "Flyt sends this with HTTP PUT to the `callback` URL when the instance is archived. Network errors and 5xx, 408 or 429 answers are retried on a schedule; other 4xx answers stop the retries.",
+                "requestBody": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/CaseDispatchPayload"
+                      }
+                    }
+                  },
+                  "required": true
+                },
+                "responses": {
+                  "2XX": {
+                    "description": "Receipt received."
+                  }
+                },
+                "security": [
+                  {
+                    "receiptApiKey": []
+                  }
+                ],
+                "summary": "Archive receipt"
+              }
+            }
+          }
+        },
+        "description": "Receives ISY Graving journal entries for an archived case and maps them to a Flyt instance. When it is archived, Flyt sends a receipt to the `callback` URL (see Callbacks).",
+        "operationId": "postJournalPost",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalPostInstance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Journal post accepted for processing."
+          },
+          "400": {
+            "description": "Invalid payload."
+          },
+          "401": {
+            "description": "Missing or invalid bearer token, or a token from another client."
+          },
+          "413": {
+            "description": "Request is too large."
+          },
+          "422": {
+            "description": "Journal post was rejected: each journal entry needs a document with `mainDocument: true`. Also returned for other validation errors, or when there is no active integration."
+          },
+          "500": {
+            "description": "File upload or other system error. Send the journal post again later."
+          }
+        },
+        "summary": "Submit journal post",
+        "tags": [
+          "Instances"
+        ]
+      }
+    },
+    "/api/isygraving/instances/{sourceApplicationInstanceId}/status": {
+      "get": {
+        "description": "Returns the archive case id and system id for an ISY Graving case when a Flyt case exists.",
+        "operationId": "getCaseStatus",
+        "parameters": [
+          {
+            "description": "The `caseId` the case was sent with.",
+            "example": "GT_20260227_1715",
+            "in": "path",
+            "name": "sourceApplicationInstanceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseStatus"
+                }
+              }
+            },
+            "description": "Case status found."
+          },
+          "401": {
+            "description": "Missing or invalid bearer token, or a token from another client."
+          },
+          "404": {
+            "description": "No archived case: the instance is unknown, still in progress, or failed."
+          }
+        },
+        "summary": "Get case status",
+        "tags": [
+          "Instances"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CaseDispatchPayload": {
+        "type": "object",
+        "description": "Archive receipt Flyt sends to the `callback` URL.",
+        "properties": {
+          "archiveCaseId": {
+            "type": "string",
+            "description": "Archive case id. For a journalpost: the archive id of the journalpost.",
+            "example": "2026/123"
+          },
+          "archiveCaseSystemId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "System id of the case in the archive, or `null` if the lookup failed.",
+            "example": "00123"
+          },
+          "caseArchiveGuid": {
+            "type": "string",
+            "description": "As sent in the instance.",
+            "example": "d1aa088b-f3a7-438f-bf4f-be6cc74ac5d6"
+          },
+          "caseId": {
+            "type": "string",
+            "description": "As sent in the instance.",
+            "example": "GT_20260227_1715"
+          },
+          "tenant": {
+            "type": "string",
+            "description": "As sent in the instance.",
+            "example": "more_romsdal"
+          }
+        },
+        "required": [
+          "archiveCaseId",
+          "caseArchiveGuid",
+          "caseId",
+          "tenant"
+        ]
+      },
+      "CaseInstance": {
+        "type": "object",
+        "description": "An ISY Graving case.",
+        "properties": {
+          "businessArea": {
+            "type": "string",
+            "description": "Business area.",
+            "example": "Gravetillatelse",
+            "minLength": 1
+          },
+          "businessAreaType": {
+            "type": "string",
+            "description": "Subtype of the business area.",
+            "example": "Graving i veibanen",
+            "minLength": 1
+          },
+          "callback": {
+            "type": "string",
+            "description": "URL Flyt sends the archive receipt to with HTTP PUT when the instance is archived.",
+            "example": "https://localhost:5001/Case/Public/SetArchiveCaseReference",
+            "minLength": 1
+          },
+          "caseArchiveGuid": {
+            "type": "string",
+            "description": "GUID of the case in ISY Graving. Returned in the receipt so ISY Graving can match it.",
+            "example": "d1aa088b-f3a7-438f-bf4f-be6cc74ac5d6",
+            "minLength": 1
+          },
+          "caseDate": {
+            "type": "string",
+            "description": "Date the case was registered, `yyyy-MM-dd`.",
+            "example": "2026-03-13",
+            "minLength": 1
+          },
+          "caseId": {
+            "type": "string",
+            "description": "Case number in ISY Graving. Used as the instance id in Flyt, in the status lookup and in the receipt. ",
+            "example": "GT_20260227_1715",
+            "minLength": 1
+          },
+          "caseResponsible": {
+            "type": "string",
+            "description": "Email of the case officer in ISY Graving.",
+            "example": "admin@isycase.isy.se",
+            "minLength": 1
+          },
+          "caseType": {
+            "type": "string",
+            "description": "Case type.",
+            "example": "Gravetillatelse",
+            "minLength": 1
+          },
+          "caseYear": {
+            "type": "string",
+            "description": "Year of the case.",
+            "example": "2026",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "description": "Internal id of the case in ISY Graving.",
+            "example": "1715",
+            "minLength": 1
+          },
+          "locationReference": {
+            "type": "string",
+            "description": "Road reference (vegreferanse), short form.",
+            "example": "FV3750",
+            "minLength": 1
+          },
+          "locationReferenceFormatted": {
+            "type": "string",
+            "description": "Road reference formatted for display.",
+            "example": "Fv.3750",
+            "minLength": 1
+          },
+          "locationReferenceFull": {
+            "type": "string",
+            "description": "Full road reference with section, subsection and metre.",
+            "example": "FV3750 S1D1 m4435",
+            "minLength": 1
+          },
+          "municipalityName": {
+            "type": "string",
+            "description": "Municipality where the work takes place.",
+            "example": "Birkenes",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "description": "Status key in ISY Graving.",
+            "example": "status.beviljat",
+            "minLength": 1
+          },
+          "statusName": {
+            "type": "string",
+            "description": "Status name.",
+            "example": "Innvilget",
+            "minLength": 1
+          },
+          "streetName": {
+            "type": "string",
+            "description": "Street name.",
+            "example": "Urdalsveien",
+            "minLength": 1
+          },
+          "tenant": {
+            "type": "string",
+            "description": "ISY Graving tenant the case belongs to.",
+            "example": "more_romsdal",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "businessArea",
+          "businessAreaType",
+          "callback",
+          "caseArchiveGuid",
+          "caseDate",
+          "caseId",
+          "caseResponsible",
+          "caseType",
+          "caseYear",
+          "id",
+          "locationReference",
+          "locationReferenceFormatted",
+          "locationReferenceFull",
+          "municipalityName",
+          "status",
+          "statusName",
+          "streetName",
+          "tenant"
+        ]
+      },
+      "CaseStatus": {
+        "type": "object",
+        "description": "Status of an archived ISY Graving case.",
+        "properties": {
+          "archiveCaseId": {
+            "type": "string",
+            "description": "Archive case id (saksnummer).",
+            "example": "2026/123"
+          },
+          "archiveCaseSystemId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "System id of the case in the archive, or `null` when it is not available.",
+            "example": "00123"
+          }
+        },
+        "required": [
+          "archiveCaseId"
+        ]
+      },
+      "Document": {
+        "type": "object",
+        "description": "A document in a journal entry.",
+        "properties": {
+          "documentBase64": {
+            "type": "string",
+            "description": "File content, Base64-encoded.",
+            "example": "ZmlsZQ==",
+            "minLength": 1
+          },
+          "fileName": {
+            "type": "string",
+            "description": "File name.",
+            "example": "2026-03-13 GT_20260227_1715.docx",
+            "minLength": 1
+          },
+          "lastModified": {
+            "type": "string",
+            "description": "Date the document was last changed.",
+            "example": "2026-03-13",
+            "minLength": 1
+          },
+          "mainDocument": {
+            "type": "boolean",
+            "description": "Whether this is the main document. Mark exactly one per journal entry. If more are marked, only the first is archived; the others are dropped.",
+            "example": true
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "Media type of the file.",
+            "example": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "description": "Document status in ISY Graving.",
+            "example": "status.beviljat",
+            "minLength": 1
+          },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Tags from ISY Graving.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string",
+            "description": "Document title.",
+            "example": "Arkivdokument",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "documentBase64",
+          "fileName",
+          "lastModified",
+          "mainDocument",
+          "mediaType",
+          "status",
+          "title"
+        ]
+      },
+      "JournalEntry": {
+        "type": "object",
+        "description": "A journal entry and its documents.",
+        "properties": {
+          "documentType": {
+            "type": "string",
+            "description": "Journalpost type: `I` (incoming) or `U` (outgoing).",
+            "example": "I",
+            "minLength": 1
+          },
+          "documents": {
+            "type": "array",
+            "description": "Documents. Exactly one must have `mainDocument: true`.",
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "documentType",
+          "documents"
+        ]
+      },
+      "JournalPostInstance": {
+        "type": "object",
+        "description": "ISY Graving journal entries for an archived case.",
+        "properties": {
+          "archiveCaseId": {
+            "type": "string",
+            "description": "Archive case id (saksnummer) of the case to add the journalpost to, from the receipt for the case. ",
+            "example": "2026/123",
+            "minLength": 1
+          },
+          "businessArea": {
+            "type": "string",
+            "description": "Business area.",
+            "example": "Gravetillatelse",
+            "minLength": 1
+          },
+          "businessAreaType": {
+            "type": "string",
+            "description": "Subtype of the business area.",
+            "example": "Graving i veibanen",
+            "minLength": 1
+          },
+          "callback": {
+            "type": "string",
+            "description": "URL Flyt sends the archive receipt to with HTTP PUT when the instance is archived.",
+            "example": "https://localhost:5001/Case/Public/SetArchiveJournalPostReference",
+            "minLength": 1
+          },
+          "caseArchiveGuid": {
+            "type": "string",
+            "description": "GUID of the case in ISY Graving. Returned in the receipt so ISY Graving can match it.",
+            "example": "d1aa088b-f3a7-438f-bf4f-be6cc74ac5d6",
+            "minLength": 1
+          },
+          "caseDate": {
+            "type": "string",
+            "description": "Date the case was registered, `yyyy-MM-dd`.",
+            "example": "2026-03-13",
+            "minLength": 1
+          },
+          "caseId": {
+            "type": "string",
+            "description": "Case number in ISY Graving. Used as the instance id in Flyt, in the status lookup and in the receipt. ",
+            "example": "GT_20260227_1715",
+            "minLength": 1
+          },
+          "caseResponsible": {
+            "type": "string",
+            "description": "Email of the case officer in ISY Graving.",
+            "example": "admin@isycase.isy.se",
+            "minLength": 1
+          },
+          "caseType": {
+            "type": "string",
+            "description": "Case type.",
+            "example": "Gravetillatelse",
+            "minLength": 1
+          },
+          "caseYear": {
+            "type": "string",
+            "description": "Year of the case.",
+            "example": "2026",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "description": "Internal id of the case in ISY Graving.",
+            "example": "1715",
+            "minLength": 1
+          },
+          "journalEntries": {
+            "type": "array",
+            "description": "Journal entries, each with its own documents.",
+            "items": {
+              "$ref": "#/components/schemas/JournalEntry"
+            },
+            "minItems": 1
+          },
+          "locationReference": {
+            "type": "string",
+            "description": "Road reference (vegreferanse), short form.",
+            "example": "FV3750",
+            "minLength": 1
+          },
+          "locationReferenceFormatted": {
+            "type": "string",
+            "description": "Road reference formatted for display.",
+            "example": "Fv.3750",
+            "minLength": 1
+          },
+          "locationReferenceFull": {
+            "type": "string",
+            "description": "Full road reference with section, subsection and metre.",
+            "example": "FV3750 S1D1 m4435",
+            "minLength": 1
+          },
+          "municipalityName": {
+            "type": "string",
+            "description": "Municipality where the work takes place.",
+            "example": "Birkenes",
+            "minLength": 1
+          },
+          "recipients": {
+            "type": "array",
+            "description": "Recipients of the journalpost.",
+            "items": {
+              "$ref": "#/components/schemas/Recipient"
+            },
+            "minItems": 1
+          },
+          "status": {
+            "type": "string",
+            "description": "Status key in ISY Graving.",
+            "example": "status.beviljat",
+            "minLength": 1
+          },
+          "statusName": {
+            "type": "string",
+            "description": "Status name.",
+            "example": "Innvilget",
+            "minLength": 1
+          },
+          "streetName": {
+            "type": "string",
+            "description": "Street name.",
+            "example": "Urdalsveien",
+            "minLength": 1
+          },
+          "tenant": {
+            "type": "string",
+            "description": "ISY Graving tenant the case belongs to.",
+            "example": "more_romsdal",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "archiveCaseId",
+          "businessArea",
+          "businessAreaType",
+          "callback",
+          "caseArchiveGuid",
+          "caseDate",
+          "caseId",
+          "caseResponsible",
+          "caseType",
+          "caseYear",
+          "id",
+          "journalEntries",
+          "locationReference",
+          "locationReferenceFormatted",
+          "locationReferenceFull",
+          "municipalityName",
+          "recipients",
+          "status",
+          "statusName",
+          "streetName",
+          "tenant"
+        ]
+      },
+      "Recipient": {
+        "type": "object",
+        "description": "Recipient of the journalpost.",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Postal address.",
+            "example": "Slielunden 31 F",
+            "minLength": 1
+          },
+          "city": {
+            "type": "string",
+            "description": "Postal town.",
+            "example": "Moss",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "Name.",
+            "example": "AmiciviASta",
+            "minLength": 1
+          },
+          "organizationNumber": {
+            "type": "string",
+            "description": "Organization number.",
+            "example": "998736080",
+            "minLength": 1
+          },
+          "postalCode": {
+            "type": "string",
+            "description": "Postal code.",
+            "example": "1523",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "address",
+          "city",
+          "name",
+          "organizationNumber",
+          "postalCode"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "receiptApiKey": {
+        "description": "API key Flyt sends in the archive receipt to ISY Graving. Not used for calls to this API.",
+        "in": "header",
+        "name": "X-API-KEY",
+        "type": "apiKey"
+      }
+    }
+  }
+}
