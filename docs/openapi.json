@@ -472,6 +472,14 @@
             "example": "I",
             "minLength": 1
           },
+          "documentTypeDescription": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Inngående",
+            "title": "Dokumenttypebeskrivelse"
+          },
           "documents": {
             "type": "array",
             "description": "Documents. Exactly one must have `mainDocument: true`.",

@@ -77,6 +77,8 @@ data class JournalPostInstance(
 data class JournalEntry(
     @field:Schema(description = "Journalpost type: `I` (incoming) or `U` (outgoing).", example = "I")
     @field:NotBlank val documentType: String,
+    @field:Schema(title = "Dokumenttypebeskrivelse", example = "Inngående")
+    val documentTypeDescription: String? = null,
     @field:Schema(description = "Documents. Exactly one must have `mainDocument: true`.")
     @field:NotEmpty
     @field:Valid val documents: List<Document>,
