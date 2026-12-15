@@ -82,6 +82,8 @@ data class JournalEntry(
     @field:Schema(description = "Documents. Exactly one must have `mainDocument: true`.")
     @field:NotEmpty
     @field:Valid val documents: List<Document>,
+    @field:Schema(description = "Description supplied by ISY Graving for this journal entry.")
+    val description: String? = null,
 )
 
 @Schema(description = "Recipient of the journalpost.")

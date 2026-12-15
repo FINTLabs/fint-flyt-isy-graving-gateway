@@ -70,7 +70,8 @@ class JournalPostInstanceMappingServiceTest {
 
         val firstJournalEntry = journalEntries.first()
         assertEquals(JOURNAL_DOCUMENT_TYPE, firstJournalEntry.valuePerKey["documentType"])
-        assertEquals("Inngående", firstJournalEntry.valuePerKey["DocumentTypeDescription"])
+        assertEquals("Inngående", firstJournalEntry.valuePerKey["documentTypeDescription"])
+        assertEquals("Gravetillatelse innvilget", firstJournalEntry.valuePerKey["description"])
         assertEquals(DOCUMENT_TITLE, firstJournalEntry.valuePerKey["mainDocumentTitle"])
         assertEquals(DOCUMENT_FILE_NAME, firstJournalEntry.valuePerKey["mainDocumentFileName"])
         assertEquals(DOCUMENT_TAGS.joinToString(","), firstJournalEntry.valuePerKey["mainDocumentTags"])
@@ -92,7 +93,8 @@ class JournalPostInstanceMappingServiceTest {
 
         val secondJournalEntry = journalEntries.last()
         assertEquals(SECOND_JOURNAL_DOCUMENT_TYPE, secondJournalEntry.valuePerKey["documentType"])
-        assertEquals("", secondJournalEntry.valuePerKey["DocumentTypeDescription"])
+        assertEquals("", secondJournalEntry.valuePerKey["documentTypeDescription"])
+        assertEquals("", secondJournalEntry.valuePerKey["description"])
         assertEquals(SECOND_DOCUMENT_TITLE, secondJournalEntry.valuePerKey["mainDocumentTitle"])
         assertEquals(SECOND_DOCUMENT_FILE_NAME, secondJournalEntry.valuePerKey["mainDocumentFileName"])
         assertEquals(SECOND_DOCUMENT_TAGS.joinToString(","), secondJournalEntry.valuePerKey["mainDocumentTags"])
@@ -207,6 +209,7 @@ class JournalPostInstanceMappingServiceTest {
             documentType = JOURNAL_DOCUMENT_TYPE,
             documentTypeDescription = "Inngående",
             documents = listOf(buildMainDocument(), buildAttachmentDocument()),
+            description = "Gravetillatelse innvilget",
         )
 
     private fun buildSecondJournalEntry(): JournalEntry =

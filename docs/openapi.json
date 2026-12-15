@@ -466,6 +466,13 @@
         "type": "object",
         "description": "A journal entry and its documents.",
         "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Description supplied by ISY Graving for this journal entry."
+          },
           "documentType": {
             "type": "string",
             "description": "Journalpost type: `I` (incoming) or `U` (outgoing).",

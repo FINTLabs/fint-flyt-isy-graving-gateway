@@ -93,7 +93,8 @@ class JournalPostInstanceMappingService : InstanceMapper<JournalPostInstance> {
             valuePerKey =
                 mapOf(
                     "documentType" to journalEntry.documentType,
-                    "DocumentTypeDescription" to journalEntry.documentTypeDescription.orEmpty(),
+                    "documentTypeDescription" to journalEntry.documentTypeDescription.orEmpty(),
+                    "description" to journalEntry.description.orEmpty(),
                     "mainDocumentTitle" to mainDocument.title,
                     "mainDocumentFileName" to mainDocument.fileName,
                     "mainDocumentTags" to mainDocument.tags.orEmpty().joinToString(","),
