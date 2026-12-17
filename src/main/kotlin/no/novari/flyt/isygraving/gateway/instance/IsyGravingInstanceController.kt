@@ -147,7 +147,8 @@ class IsyGravingInstanceController(
             ApiResponse(
                 responseCode = "422",
                 description =
-                    "Journal post was rejected: each journal entry needs a document with `mainDocument: true`. " +
+                    "Journal post was rejected: each journal entry needs exactly one document with " +
+                        "`mainDocument: true`. " +
                         "Also returned for other validation errors, or when there is no active integration.",
                 content = [Content()],
             ),
