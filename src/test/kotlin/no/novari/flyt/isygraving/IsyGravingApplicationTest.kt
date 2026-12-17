@@ -4,13 +4,16 @@ import no.novari.flyt.gateway.instance.FileClient
 import no.novari.flyt.gateway.instance.kafka.InstanceErrorEventProducerService
 import no.novari.flyt.isygraving.gateway.instance.CaseStatusService
 import no.novari.flyt.isygraving.gateway.instance.mapping.MissingMainDocumentException
+import no.novari.flyt.isygraving.gateway.instance.mapping.MultipleMainDocumentsException
 import no.novari.flyt.isygraving.gateway.instance.model.CaseStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -32,6 +35,9 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import java.time.Instant
 
 /**
@@ -113,6 +119,32 @@ class IsyGravingApplicationTest {
             ).andExpect(status().isUnprocessableContent)
 
         verify(instanceErrorEvents).publishInstanceRejectedErrorEvent(any(), any<MissingMainDocumentException>())
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = [2, 3])
+    fun `a journal entry with multiple main documents is rejected with 422`(mainDocumentCount: Int) {
+        whenever(jwtDecoder.decode(any())).thenReturn(token(ISY_GRAVING_CLIENT))
+        val mapper =
+            JsonMapper
+                .shared()
+        val payload = mapper.readTree(JOURNAL_POST_WITHOUT_MAIN_DOCUMENT)
+        val documents = payload["journalEntries"][0]["documents"] as ArrayNode
+        val mainDocument = documents[0].deepCopy() as ObjectNode
+        mainDocument.put("mainDocument", true)
+        repeat(mainDocumentCount) { documents.add(mainDocument.deepCopy()) }
+
+        mvc
+            .perform(
+                post("$CONTEXT_PATH$API_BASE/journalpost")
+                    .contextPath(CONTEXT_PATH)
+                    .header("Authorization", "Bearer token")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(payload)),
+            ).andExpect(status().isUnprocessableContent)
+
+        verify(instanceErrorEvents).publishInstanceRejectedErrorEvent(any(), any<MultipleMainDocumentsException>())
+        verifyNoInteractions(fileClient)
     }
 
     @Test

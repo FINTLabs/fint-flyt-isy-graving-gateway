@@ -56,6 +56,11 @@ class JournalPostInstanceMappingService : InstanceMapper<JournalPostInstance> {
         )
 
     private fun splitDocuments(documents: List<Document>): Pair<Document, List<Document>> {
+        if (documents.count { it.mainDocument } > 1) {
+            throw MultipleMainDocumentsException(
+                "Exactly one document per journal entry must be flagged as mainDocument",
+            )
+        }
         val mainDocument =
             documents.firstOrNull { it.mainDocument }
                 ?: throw MissingMainDocumentException(

@@ -145,7 +145,7 @@
             "description": "Request is too large."
           },
           "422": {
-            "description": "Journal post was rejected: each journal entry needs a document with `mainDocument: true`. Also returned for other validation errors, or when there is no active integration."
+            "description": "Journal post was rejected: each journal entry needs exactly one document with `mainDocument: true`. Also returned for other validation errors, or when there is no active integration."
           },
           "500": {
             "description": "File upload or other system error. Send the journal post again later."
@@ -420,7 +420,7 @@
           },
           "mainDocument": {
             "type": "boolean",
-            "description": "Whether this is the main document. Mark exactly one per journal entry. If more are marked, only the first is archived; the others are dropped.",
+            "description": "Whether this is the main document. Mark exactly one per journal entry. Journal posts with more than one main document per journal entry are rejected with 422.",
             "example": true
           },
           "mediaType": {

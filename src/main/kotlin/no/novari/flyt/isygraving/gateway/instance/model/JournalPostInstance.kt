@@ -110,8 +110,8 @@ data class Document(
     val tags: List<String>? = null,
     @field:Schema(
         description =
-            "Whether this is the main document. Mark exactly one per journal entry. If more are marked, only " +
-                "the first is archived; the others are dropped.",
+            "Whether this is the main document. Mark exactly one per journal entry. Journal posts with " +
+                "more than one main document per journal entry are rejected with 422.",
         example = "true",
     )
     val mainDocument: Boolean,
