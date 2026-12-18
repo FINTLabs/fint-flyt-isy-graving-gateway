@@ -54,6 +54,12 @@ class IsyGravingInstanceController(
                 description = "No archived case: the instance is unknown, still in progress, or failed.",
                 content = [Content()],
             ),
+            ApiResponse(responseCode = "500", description = "System error in the gateway.", content = [Content()]),
+            ApiResponse(
+                responseCode = "502",
+                description = "Flyt could not look up the case. Try again later.",
+                content = [Content()],
+            ),
         ],
     )
     @GetMapping("{sourceApplicationInstanceId}/status")
@@ -76,7 +82,11 @@ class IsyGravingInstanceController(
                 "receipt to the `callback` URL (see Callbacks).",
         responses = [
             ApiResponse(responseCode = "202", description = "Case accepted for processing.", content = [Content()]),
-            ApiResponse(responseCode = "400", description = "Invalid payload.", content = [Content()]),
+            ApiResponse(
+                responseCode = "400",
+                description = "Invalid payload: invalid JSON, or missing or invalid fields, named in `message`.",
+                content = [Content()],
+            ),
             ApiResponse(
                 responseCode = "401",
                 description = "Missing or invalid bearer token, or a token from another client.",
@@ -85,12 +95,12 @@ class IsyGravingInstanceController(
             ApiResponse(responseCode = "413", description = "Request is too large.", content = [Content()]),
             ApiResponse(
                 responseCode = "422",
-                description = "Case was rejected: validation error, or no active integration for it.",
+                description = "Case was rejected: no active integration for it.",
                 content = [Content()],
             ),
             ApiResponse(
                 responseCode = "500",
-                description = "File upload or other system error. Send the case again later.",
+                description = "System error in the gateway. Send the case again later.",
                 content = [Content()],
             ),
         ],
@@ -137,7 +147,11 @@ class IsyGravingInstanceController(
                 description = "Journal post accepted for processing.",
                 content = [Content()],
             ),
-            ApiResponse(responseCode = "400", description = "Invalid payload.", content = [Content()]),
+            ApiResponse(
+                responseCode = "400",
+                description = "Invalid payload: invalid JSON, or missing or invalid fields, named in `message`.",
+                content = [Content()],
+            ),
             ApiResponse(
                 responseCode = "401",
                 description = "Missing or invalid bearer token, or a token from another client.",
@@ -148,13 +162,18 @@ class IsyGravingInstanceController(
                 responseCode = "422",
                 description =
                     "Journal post was rejected: each journal entry needs exactly one document with " +
-                        "`mainDocument: true`. " +
-                        "Also returned for other validation errors, or when there is no active integration.",
+                        "`mainDocument: true`. Also returned for an invalid `mediaType`, a document Flyt cannot " +
+                        "store, or when there is no active integration.",
                 content = [Content()],
             ),
             ApiResponse(
                 responseCode = "500",
-                description = "File upload or other system error. Send the journal post again later.",
+                description = "System error in the gateway. Send the journal post again later.",
+                content = [Content()],
+            ),
+            ApiResponse(
+                responseCode = "502",
+                description = "Flyt could not store a document. Send the journal post again later.",
                 content = [Content()],
             ),
         ],

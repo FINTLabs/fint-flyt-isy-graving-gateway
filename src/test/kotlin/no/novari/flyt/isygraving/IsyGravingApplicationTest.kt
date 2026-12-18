@@ -7,6 +7,8 @@ import no.novari.flyt.isygraving.gateway.instance.mapping.MissingMainDocumentExc
 import no.novari.flyt.isygraving.gateway.instance.mapping.MultipleMainDocumentsException
 import no.novari.flyt.isygraving.gateway.instance.model.CaseStatus
 import org.assertj.core.api.Assertions.assertThat
+import org.hamcrest.Matchers.endsWith
+import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -28,9 +30,11 @@ import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -145,6 +149,59 @@ class IsyGravingApplicationTest {
 
         verify(instanceErrorEvents).publishInstanceRejectedErrorEvent(any(), any<MultipleMainDocumentsException>())
         verifyNoInteractions(fileClient)
+    }
+
+    @Test
+    fun `a document with an invalid media type is rejected with 422`() {
+        postJournalPost(journalPost { it.put("mainDocument", true).put("mediaType", "pdf") })
+            .andExpect(status().isUnprocessableContent)
+            .andExpect(jsonPath("$.message").value("Invalid media type 'pdf'"))
+
+        verify(instanceErrorEvents).publishInstanceRejectedErrorEvent(any(), any())
+        verifyNoInteractions(fileClient)
+    }
+
+    @Test
+    fun `an invalid field is named in a 400 ErrorResponse`() {
+        postJournalPost(journalPost { it.put("mainDocument", true).put("mediaType", "") })
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.status").value(400))
+            .andExpect(jsonPath("$.error").value("Bad Request"))
+            .andExpect(
+                jsonPath("$.message").value(
+                    "Invalid request. Missing required fields or invalid values: " +
+                        "journalEntries[0].documents[0].mediaType: must not be blank",
+                ),
+            ).andExpect(jsonPath("$.path").value("$CONTEXT_PATH$API_BASE/journalpost"))
+
+        verifyNoInteractions(fileClient)
+    }
+
+    @Test
+    fun `invalid JSON gives a 400 ErrorResponse with a hint for an unquoted URL`() {
+        postJournalPost("""{"callback": https://isy.example/receipt}""")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error").value("Bad Request"))
+            .andExpect(jsonPath("$.message").value(startsWith("Invalid JSON: ")))
+            .andExpect(jsonPath("$.message").value(endsWith("String values must be quoted, e.g. \"https://...\".")))
+    }
+
+    private fun journalPost(changeFirstDocument: (ObjectNode) -> Unit): String {
+        val mapper = JsonMapper.shared()
+        val payload = mapper.readTree(JOURNAL_POST_WITHOUT_MAIN_DOCUMENT)
+        changeFirstDocument(payload["journalEntries"][0]["documents"][0] as ObjectNode)
+        return mapper.writeValueAsString(payload)
+    }
+
+    private fun postJournalPost(content: String): ResultActions {
+        whenever(jwtDecoder.decode(any())).thenReturn(token(ISY_GRAVING_CLIENT))
+        return mvc.perform(
+            post("$CONTEXT_PATH$API_BASE/journalpost")
+                .contextPath(CONTEXT_PATH)
+                .header("Authorization", "Bearer token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(content),
+        )
     }
 
     @Test
