@@ -1,7 +1,9 @@
 package no.novari.flyt.isygraving
 
 import no.novari.flyt.gateway.instance.FileClient
+import no.novari.flyt.gateway.instance.exception.FileUploadException
 import no.novari.flyt.gateway.instance.kafka.InstanceErrorEventProducerService
+import no.novari.flyt.gateway.instance.model.File
 import no.novari.flyt.isygraving.gateway.instance.CaseStatusService
 import no.novari.flyt.isygraving.gateway.instance.mapping.MissingMainDocumentException
 import no.novari.flyt.isygraving.gateway.instance.mapping.MultipleMainDocumentsException
@@ -21,7 +23,9 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry
+import org.springframework.mock.http.MockHttpInputMessage
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtDecoder
@@ -36,6 +40,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.web.client.RestClientException
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -159,6 +164,27 @@ class IsyGravingApplicationTest {
 
         verify(instanceErrorEvents).publishInstanceRejectedErrorEvent(any(), any())
         verifyNoInteractions(fileClient)
+    }
+
+    @Test
+    fun `a file id file-service sends that cannot be read gives 502, not 400`() {
+        // What FileClient throws when file-service answers 200 with a body that is not a file id.
+        whenever(fileClient.postFile(any<File>())).thenAnswer { invocation ->
+            throw FileUploadException(
+                file = invocation.getArgument(0),
+                postResponse = "Error while extracting response for type [class java.util.UUID]",
+                cause =
+                    RestClientException(
+                        "Error while extracting response for type [class java.util.UUID]",
+                        HttpMessageNotReadableException("Not a UUID", MockHttpInputMessage(ByteArray(0))),
+                    ),
+            )
+        }
+
+        postJournalPost(journalPost { it.put("mainDocument", true) })
+            .andExpect(status().isBadGateway)
+            .andExpect(jsonPath("$.status").value(502))
+            .andExpect(jsonPath("$.error").value("Bad Gateway"))
     }
 
     @Test

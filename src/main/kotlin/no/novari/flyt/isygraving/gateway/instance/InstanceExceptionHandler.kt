@@ -1,30 +1,33 @@
 package no.novari.flyt.isygraving.gateway.instance
 
-import jakarta.servlet.http.HttpServletRequest
-import no.novari.flyt.gateway.instance.error.ErrorResponse
+import no.novari.flyt.gateway.instance.error.GatewayExceptionHandler
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.validation.FieldError
 import org.springframework.web.bind.MethodArgumentNotValidException
-import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
-import java.time.OffsetDateTime
+import org.springframework.web.context.request.ServletWebRequest
+import org.springframework.web.context.request.WebRequest
 
 /**
  * Clearer 400 messages for ISY Graving than gateway-starter's: the invalid fields by name, and the JSON parse error
- * with a hint for unquoted URLs. Same [ErrorResponse] body. Ordered first, so it wins over the starter's handler.
+ * with a hint for unquoted URLs. Everything else, such as a 502 from file-service, is answered by the starter's
+ * [GatewayExceptionHandler]. Ordered first, so it wins over the starter's default advice.
  */
 @RestControllerAdvice(assignableTypes = [IsyGravingInstanceController::class])
 @Order(Ordered.HIGHEST_PRECEDENCE)
-class InstanceExceptionHandler {
-    @ExceptionHandler(MethodArgumentNotValidException::class)
-    fun handleValidationException(
+class InstanceExceptionHandler : GatewayExceptionHandler() {
+    override fun handleMethodArgumentNotValid(
         ex: MethodArgumentNotValidException,
-        request: HttpServletRequest,
-    ): ResponseEntity<ErrorResponse> {
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
         val errors =
             ex.bindingResult.allErrors.joinToString("; ") { error ->
                 val name = (error as? FieldError)?.field ?: error.objectName
@@ -33,11 +36,12 @@ class InstanceExceptionHandler {
         return badRequest("Invalid request. Missing required fields or invalid values: $errors", request)
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException::class)
-    fun handleJsonParseException(
+    override fun handleHttpMessageNotReadable(
         ex: HttpMessageNotReadableException,
-        request: HttpServletRequest,
-    ): ResponseEntity<ErrorResponse> {
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
         val detail = ex.mostSpecificCause.message?.take(500) ?: "Unable to parse JSON."
         val hint =
             if (detail.contains("Unrecognized token 'http")) {
@@ -50,15 +54,7 @@ class InstanceExceptionHandler {
 
     private fun badRequest(
         message: String,
-        request: HttpServletRequest,
-    ): ResponseEntity<ErrorResponse> =
-        ResponseEntity.badRequest().body(
-            ErrorResponse(
-                timestamp = OffsetDateTime.now(),
-                status = HttpStatus.BAD_REQUEST.value(),
-                error = HttpStatus.BAD_REQUEST.reasonPhrase,
-                message = message,
-                path = request.requestURI,
-            ),
-        )
+        request: WebRequest,
+    ): ResponseEntity<Any> =
+        buildError(HttpStatus.BAD_REQUEST, message, (request as ServletWebRequest).request.requestURI)
 }
