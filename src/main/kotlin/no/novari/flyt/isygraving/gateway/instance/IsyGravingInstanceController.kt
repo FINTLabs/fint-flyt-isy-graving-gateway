@@ -131,10 +131,11 @@ class IsyGravingInstanceController(
     @PostMapping("case")
     fun postCase(
         @Valid @RequestBody caseInstance: CaseInstance,
-    ): ResponseEntity<Void> =
-        caseInstanceProcessor
-            .processInstance(caseInstance)
-            .also { dispatchContextService.save(caseInstance) }
+    ): ResponseEntity<Void> {
+        // Before publishing: the receipt needs the callback, and an accepted instance must not be answered with 500.
+        dispatchContextService.save(caseInstance)
+        return caseInstanceProcessor.processInstance(caseInstance)
+    }
 
     @Operation(
         summary = "Submit journal post",
@@ -204,31 +205,30 @@ class IsyGravingInstanceController(
     @PostMapping("journalpost")
     fun postJournalPost(
         @Valid @RequestBody journalPostInstance: JournalPostInstance,
-    ): ResponseEntity<Void> =
-        journalPostInstanceProcessor
-            .also {
-                log.atInfo {
-                    message = "Received journalpost"
-                    payload =
-                        mapOf(
-                            "caseId" to journalPostInstance.caseId,
-                            "archiveCaseId" to journalPostInstance.archiveCaseId,
-                            "documents" to (
-                                journalPostInstance.journalEntries
-                                    .firstOrNull()
-                                    ?.documents
-                                    ?.size ?: 0
-                            ),
-                        )
-                }
-            }.processInstance(journalPostInstance)
-            .also {
-                log.atInfo {
-                    message = "Journalpost processed"
-                    payload = mapOf("caseId" to journalPostInstance.caseId)
-                }
-                dispatchContextService.save(journalPostInstance)
+    ): ResponseEntity<Void> {
+        log.atInfo {
+            message = "Received journalpost"
+            payload =
+                mapOf(
+                    "caseId" to journalPostInstance.caseId,
+                    "archiveCaseId" to journalPostInstance.archiveCaseId,
+                    "documents" to (
+                        journalPostInstance.journalEntries
+                            .firstOrNull()
+                            ?.documents
+                            ?.size ?: 0
+                    ),
+                )
+        }
+        // Before publishing, see postCase.
+        dispatchContextService.save(journalPostInstance)
+        return journalPostInstanceProcessor.processInstance(journalPostInstance).also {
+            log.atInfo {
+                message = "Journalpost processed"
+                payload = mapOf("caseId" to journalPostInstance.caseId)
             }
+        }
+    }
 
     companion object {
         private val log = KotlinLogging.logger {}

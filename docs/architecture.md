@@ -77,9 +77,11 @@ C4Component
 
 - **IsyGravingInstanceController:** `POST /api/isygraving/instances/case` and `.../journalpost` take an instance as JSON,
   with a `callback` URL. `GET .../{sourceApplicationInstanceId}/status` returns `archiveCaseId` from history-service
-  and nullable `archiveCaseSystemId` from archive-gateway through `CaseStatusService`.
+  and nullable `archiveCaseSystemId` from archive-gateway through `CaseStatusService`. The callback is stored in
+  `dispatch_context` (Postgres) before the instance is processed; if that fails, the client gets 500 and nothing is
+  published.
 - **InstanceProcessorConfiguration:** creates one `InstanceProcessor` per type, with a fixed integration ID and the instance
-  ID from the payload. The processors store the callback in `dispatch_context` (Postgres).
+  ID from the payload.
 - **CaseInstanceMappingService** and **JournalPostInstanceMappingService:** map the instances and store the documents
   through the `persistFile` callback.
 - **CaseDispatchService:** `InstanceDispatchedListener` reads `instance-dispatched` with the group
