@@ -79,7 +79,8 @@ C4Component
   with a `callback` URL. `GET .../{sourceApplicationInstanceId}/status` returns `archiveCaseId` from history-service
   and nullable `archiveCaseSystemId` from archive-gateway through `CaseStatusService`.
 - **InstanceProcessorConfiguration:** creates one `InstanceProcessor` per type, with a fixed integration ID and the instance
-  ID from the payload. The processors store the callback in `dispatch_context` (Postgres).
+  ID from the payload. The callback is stored in `dispatch_context` (Postgres) after mapping and before publishing. If
+  that fails, the client gets 500 and the instance is not published. A rejected instance stores nothing.
 - **CaseInstanceMappingService** and **JournalPostInstanceMappingService:** map the instances and store the documents
   through the `persistFile` callback.
 - **CaseDispatchService:** `InstanceDispatchedListener` reads `instance-dispatched` with the group

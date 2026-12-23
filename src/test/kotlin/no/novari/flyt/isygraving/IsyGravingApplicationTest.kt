@@ -1,13 +1,21 @@
 package no.novari.flyt.isygraving
 
+import com.sun.net.httpserver.HttpServer
 import no.novari.flyt.gateway.instance.FileClient
 import no.novari.flyt.gateway.instance.exception.FileUploadException
 import no.novari.flyt.gateway.instance.kafka.InstanceErrorEventProducerService
+import no.novari.flyt.gateway.instance.kafka.ReceivedInstanceEventProducerService
 import no.novari.flyt.gateway.instance.model.File
+import no.novari.flyt.isygraving.gateway.dispatch.ArchiveCaseClient
+import no.novari.flyt.isygraving.gateway.dispatch.CaseDispatchService
+import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService
 import no.novari.flyt.isygraving.gateway.instance.CaseStatusService
 import no.novari.flyt.isygraving.gateway.instance.mapping.MissingMainDocumentException
 import no.novari.flyt.isygraving.gateway.instance.mapping.MultipleMainDocumentsException
+import no.novari.flyt.isygraving.gateway.instance.model.CaseInstance
 import no.novari.flyt.isygraving.gateway.instance.model.CaseStatus
+import no.novari.flyt.isygraving.gateway.instance.model.JournalPostInstance
+import no.novari.flyt.kafka.instanceflow.headers.InstanceFlowHeaders
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.endsWith
 import org.hamcrest.Matchers.startsWith
@@ -16,12 +24,15 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.http.MediaType
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry
@@ -32,6 +43,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
@@ -47,7 +59,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
+import java.net.InetSocketAddress
 import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Starts the app with its own configuration and a Postgres container, behind the context path the overlays set. Only
@@ -89,6 +104,18 @@ class IsyGravingApplicationTest {
 
     @MockitoBean
     private lateinit var instanceErrorEvents: InstanceErrorEventProducerService
+
+    @MockitoBean
+    private lateinit var receivedInstanceEvents: ReceivedInstanceEventProducerService
+
+    @MockitoBean
+    private lateinit var archiveCaseClient: ArchiveCaseClient
+
+    @MockitoSpyBean
+    private lateinit var dispatchContextService: DispatchContextService
+
+    @Autowired
+    private lateinit var caseDispatchService: CaseDispatchService
 
     @ParameterizedTest
     @CsvSource("$ISY_GRAVING_CLIENT, 200", "internal-client, 401", "another-client, 401")
@@ -212,6 +239,103 @@ class IsyGravingApplicationTest {
             .andExpect(jsonPath("$.message").value(endsWith("String values must be quoted, e.g. \"https://...\".")))
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["case", "journalpost"])
+    fun `an instance is not published when the callback cannot be stored`(type: String) {
+        val failure = DataAccessResourceFailureException("Postgres is down")
+        doThrow(failure).whenever(dispatchContextService).save(any<CaseInstance>())
+        doThrow(failure).whenever(dispatchContextService).save(any<JournalPostInstance>())
+
+        postInstance(type, "https://isy.example/receipt").andExpect(status().isInternalServerError)
+
+        verifyNoInteractions(receivedInstanceEvents)
+        verify(instanceErrorEvents).publishGeneralSystemErrorEvent(any())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["case", "journalpost"])
+    fun `an instance that could not be published can be sent again and gets its receipt`(type: String) {
+        withReceiptServer { callback, receipts ->
+            doThrow(IllegalStateException("Kafka is down"))
+                .doNothing()
+                .whenever(receivedInstanceEvents)
+                .publish(any(), any())
+
+            postInstance(type, callback).andExpect(status().isInternalServerError)
+            postInstance(type, callback).andExpect(status().isAccepted)
+            instanceDispatched(type)
+
+            assertThat(receipts).singleElement().asString().contains(""""archiveCaseId":"2026/123"""")
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["case", "journalpost"])
+    fun `an accepted instance can be sent again before and after its receipt`(type: String) {
+        withReceiptServer { callback, receipts ->
+            postInstance(type, callback).andExpect(status().isAccepted)
+            postInstance(type, callback).andExpect(status().isAccepted)
+            instanceDispatched(type)
+            assertThat(receipts).hasSize(1)
+
+            postInstance(type, callback).andExpect(status().isAccepted)
+            instanceDispatched(type)
+            assertThat(receipts).hasSize(2)
+        }
+        verify(receivedInstanceEvents, times(3)).publish(any(), any())
+    }
+
+    @Test
+    fun `a rejected journalpost does not replace the callback of an accepted one`() {
+        withReceiptServer { callback, receipts ->
+            postInstance("journalpost", callback).andExpect(status().isAccepted)
+            postJournalPost(JOURNAL_POST_WITHOUT_MAIN_DOCUMENT).andExpect(status().isUnprocessableContent)
+            instanceDispatched("journalpost")
+
+            assertThat(receipts).hasSize(1)
+        }
+    }
+
+    /** Stands in for the callback endpoint in ISY Graving and collects the receipts. */
+    private fun withReceiptServer(test: (callback: String, receipts: List<String>) -> Unit) {
+        val receipts = CopyOnWriteArrayList<String>()
+        val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
+        server.createContext("/receipt") { exchange ->
+            receipts += exchange.requestBody.readAllBytes().decodeToString()
+            exchange.sendResponseHeaders(204, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            test("http://localhost:${server.address.port}/receipt", receipts)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    private fun postInstance(
+        type: String,
+        callback: String,
+    ): ResultActions {
+        whenever(fileClient.postFile(any<File>())).thenReturn(UUID.randomUUID())
+        val mapper = JsonMapper.shared()
+        val payload = mapper.readTree(journalPost { it.put("mainDocument", true) }) as ObjectNode
+        payload.put("callback", callback)
+        if (type == "case") payload.remove(listOf("archiveCaseId", "recipients", "journalEntries"))
+        return send(type, mapper.writeValueAsString(payload))
+    }
+
+    private fun instanceDispatched(type: String) =
+        caseDispatchService.handleInstanceDispatched(
+            InstanceFlowHeaders(
+                sourceApplicationId = 1L,
+                correlationId = UUID.randomUUID(),
+                sourceApplicationIntegrationId = type,
+                sourceApplicationInstanceId = "GT_20260227_1715",
+                archiveInstanceId = "2026/123",
+            ),
+        )
+
     private fun journalPost(changeFirstDocument: (ObjectNode) -> Unit): String {
         val mapper = JsonMapper.shared()
         val payload = mapper.readTree(JOURNAL_POST_WITHOUT_MAIN_DOCUMENT)
@@ -219,10 +343,15 @@ class IsyGravingApplicationTest {
         return mapper.writeValueAsString(payload)
     }
 
-    private fun postJournalPost(content: String): ResultActions {
+    private fun postJournalPost(content: String): ResultActions = send("journalpost", content)
+
+    private fun send(
+        type: String,
+        content: String,
+    ): ResultActions {
         whenever(jwtDecoder.decode(any())).thenReturn(token(ISY_GRAVING_CLIENT))
         return mvc.perform(
-            post("$CONTEXT_PATH$API_BASE/journalpost")
+            post("$CONTEXT_PATH$API_BASE/$type")
                 .contextPath(CONTEXT_PATH)
                 .header("Authorization", "Bearer token")
                 .contentType(MediaType.APPLICATION_JSON)
