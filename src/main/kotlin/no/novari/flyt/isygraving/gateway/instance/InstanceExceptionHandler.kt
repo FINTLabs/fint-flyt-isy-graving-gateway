@@ -1,66 +1,60 @@
 package no.novari.flyt.isygraving.gateway.instance
 
+import no.novari.flyt.gateway.instance.error.GatewayExceptionHandler
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.validation.FieldError
 import org.springframework.web.bind.MethodArgumentNotValidException
-import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.context.request.ServletWebRequest
+import org.springframework.web.context.request.WebRequest
 
-@RestControllerAdvice
-class InstanceExceptionHandler {
-    @ExceptionHandler(MethodArgumentNotValidException::class)
-    fun handleValidationException(ex: MethodArgumentNotValidException): ResponseEntity<Map<String, Any>> {
-        val fieldErrors =
-            ex.bindingResult
-                .fieldErrors
-                .map { error ->
-                    mapOf(
-                        "field" to error.field,
-                        "message" to (error.defaultMessage ?: "Invalid value"),
-                    )
-                }
-        val globalErrors =
-            ex.bindingResult
-                .globalErrors
-                .filterNot { it is FieldError }
-                .map { error ->
-                    mapOf(
-                        "object" to error.objectName,
-                        "message" to (error.defaultMessage ?: "Invalid value"),
-                    )
-                }
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(
-            mapOf(
-                "message" to "Invalid request. Missing required fields or invalid values.",
-                "errors" to (fieldErrors + globalErrors),
-            ),
-        )
+/**
+ * Clearer 400 messages for ISY Graving than gateway-starter's: the invalid fields by name, and the JSON parse error
+ * with a hint for unquoted URLs. Everything else, such as a 502 from file-service, is answered by the starter's
+ * [GatewayExceptionHandler]. Ordered first, so it wins over the starter's default advice.
+ */
+@RestControllerAdvice(assignableTypes = [IsyGravingInstanceController::class])
+@Order(Ordered.HIGHEST_PRECEDENCE)
+class InstanceExceptionHandler : GatewayExceptionHandler() {
+    override fun handleMethodArgumentNotValid(
+        ex: MethodArgumentNotValidException,
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
+        val errors =
+            ex.bindingResult.allErrors.joinToString("; ") { error ->
+                val name = (error as? FieldError)?.field ?: error.objectName
+                "$name: ${error.defaultMessage ?: "Invalid value"}"
+            }
+        return badRequest("Invalid request. Missing required fields or invalid values: $errors", request)
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException::class)
-    fun handleJsonParseException(ex: HttpMessageNotReadableException): ResponseEntity<Map<String, String>> {
+    override fun handleHttpMessageNotReadable(
+        ex: HttpMessageNotReadableException,
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
         val detail = ex.mostSpecificCause.message?.take(500) ?: "Unable to parse JSON."
         val hint =
-            when {
-                detail.contains("Unrecognized token 'http") || detail.contains("Unrecognized token 'https") -> {
-                    "String values must be quoted, e.g. \"https://...\"."
-                }
-
-                else -> {
-                    null
-                }
+            if (detail.contains("Unrecognized token 'http")) {
+                " String values must be quoted, e.g. \"https://...\"."
+            } else {
+                ""
             }
-        val body =
-            buildMap {
-                put("message", "Invalid JSON.")
-                put("detail", detail)
-                if (hint != null) {
-                    put("hint", hint)
-                }
-            }
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body)
+        return badRequest("Invalid JSON: $detail$hint", request)
     }
+
+    private fun badRequest(
+        message: String,
+        request: WebRequest,
+    ): ResponseEntity<Any> =
+        buildError(HttpStatus.BAD_REQUEST, message, (request as ServletWebRequest).request.requestURI)
 }
