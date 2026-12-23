@@ -248,7 +248,8 @@ class IsyGravingApplicationTest {
 
         postInstance(type, "https://isy.example/receipt").andExpect(status().isInternalServerError)
 
-        verifyNoInteractions(receivedInstanceEvents, fileClient)
+        verifyNoInteractions(receivedInstanceEvents)
+        verify(instanceErrorEvents).publishGeneralSystemErrorEvent(any())
     }
 
     @ParameterizedTest
@@ -282,6 +283,17 @@ class IsyGravingApplicationTest {
             assertThat(receipts).hasSize(2)
         }
         verify(receivedInstanceEvents, times(3)).publish(any(), any())
+    }
+
+    @Test
+    fun `a rejected journalpost does not replace the callback of an accepted one`() {
+        withReceiptServer { callback, receipts ->
+            postInstance("journalpost", callback).andExpect(status().isAccepted)
+            postJournalPost(JOURNAL_POST_WITHOUT_MAIN_DOCUMENT).andExpect(status().isUnprocessableContent)
+            instanceDispatched("journalpost")
+
+            assertThat(receipts).hasSize(1)
+        }
     }
 
     /** Stands in for the callback endpoint in ISY Graving and collects the receipts. */

@@ -13,7 +13,6 @@ import jakarta.validation.Valid
 import no.novari.flyt.gateway.instance.InstanceProcessor
 import no.novari.flyt.isygraving.gateway.config.OPEN_API_RECEIPT_API_KEY_SCHEME
 import no.novari.flyt.isygraving.gateway.dispatch.CaseDispatchPayload
-import no.novari.flyt.isygraving.gateway.dispatch.DispatchContextService
 import no.novari.flyt.isygraving.gateway.instance.model.CaseInstance
 import no.novari.flyt.isygraving.gateway.instance.model.CaseStatus
 import no.novari.flyt.isygraving.gateway.instance.model.JournalPostInstance
@@ -37,7 +36,6 @@ class IsyGravingInstanceController(
     private val caseInstanceProcessor: InstanceProcessor<CaseInstance>,
     private val journalPostInstanceProcessor: InstanceProcessor<JournalPostInstance>,
     private val caseStatusService: CaseStatusService,
-    private val dispatchContextService: DispatchContextService,
 ) {
     @Operation(
         summary = "Get case status",
@@ -131,11 +129,7 @@ class IsyGravingInstanceController(
     @PostMapping("case")
     fun postCase(
         @Valid @RequestBody caseInstance: CaseInstance,
-    ): ResponseEntity<Void> {
-        // Before publishing: the receipt needs the callback, and an accepted instance must not be answered with 500.
-        dispatchContextService.save(caseInstance)
-        return caseInstanceProcessor.processInstance(caseInstance)
-    }
+    ): ResponseEntity<Void> = caseInstanceProcessor.processInstance(caseInstance)
 
     @Operation(
         summary = "Submit journal post",
@@ -220,8 +214,6 @@ class IsyGravingInstanceController(
                     ),
                 )
         }
-        // Before publishing, see postCase.
-        dispatchContextService.save(journalPostInstance)
         return journalPostInstanceProcessor.processInstance(journalPostInstance).also {
             log.atInfo {
                 message = "Journalpost processed"
