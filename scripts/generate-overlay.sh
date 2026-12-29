@@ -49,12 +49,12 @@ for ENV_DIR in "$OVERLAYS_ROOT"/*/*; do
   if [ "$ENVIRONMENT" = "beta" ]; then
     TEMPLATE="$BETA_TEMPLATE"
     SERVLET_CONTEXT_PATH="/beta/${ORG_SLUG}"
-    INGRESS_BASE_PATH="/beta/${ORG_SLUG}/api/isygraving/instances"
+    INGRESS_BASE_PATH="/beta/${ORG_SLUG}/api/isygraving"
     PROBE_BASE_PATH="/beta/${ORG_SLUG}"
   else
     TEMPLATE="$API_TEMPLATE"
     SERVLET_CONTEXT_PATH="/${ORG_SLUG}"
-    INGRESS_BASE_PATH="/${ORG_SLUG}/api/isygraving/instances"
+    INGRESS_BASE_PATH="/${ORG_SLUG}/api/isygraving"
     PROBE_BASE_PATH="/${ORG_SLUG}"
   fi
 

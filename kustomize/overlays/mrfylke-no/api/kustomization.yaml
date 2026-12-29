@@ -20,7 +20,7 @@ patches:
         value: "mrfylke.no"
       - op: replace
         path: "/spec/ingress/basePath"
-        value: "/mrfylke-no/api/isygraving/instances"
+        value: "/mrfylke-no/api/isygraving"
       - op: replace
         path: "/spec/probes/startup/path"
         value: "/mrfylke-no/actuator/health"
