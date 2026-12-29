@@ -21,6 +21,7 @@ import no.novari.flyt.security.SourceApplication
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.endsWith
+import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -155,7 +156,7 @@ class IsyGravingApplicationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("invalidMetadataRequests")
+    @MethodSource("invalidMetadataRequests", "oversizedMetadataRequests")
     fun `invalid metadata is rejected before registration`(
         expectedMessage: String,
         body: String,
@@ -165,8 +166,26 @@ class IsyGravingApplicationTest {
         postMetadata(body)
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.message").value(containsString(expectedMessage)))
+            .andExpect(jsonPath("$.message").value(not(containsString("no.novari.flyt"))))
 
         verifyNoInteractions(metadataRegistrationClient)
+    }
+
+    @Test
+    fun `metadata accepts text at the database character limit`() {
+        whenever(jwtDecoder.decode(any())).thenReturn(token(ISY_GRAVING_CLIENT))
+        val text = "🚧".repeat(255)
+        val category = categoryMetadata(text, valueMetadata(metadataField(text, text)))
+        val body =
+            metadataBody(
+                integrationDisplayName = text,
+                sourceApplicationIntegrationUri = "https://example.org/".padEnd(255, 'x'),
+                instanceMetadata = collectionMetadata(metadataCollection(text, category, text)),
+            )
+
+        postMetadata(body).andExpect(status().isAccepted)
+
+        verify(metadataRegistrationClient).register(any())
     }
 
     @Test
@@ -501,29 +520,33 @@ class IsyGravingApplicationTest {
             listOf(
                 Arguments.of("sourceApplicationIntegrationId: must be case or journalpost", metadataBody("unknown")),
                 Arguments.of("version: must be greater than 0", metadataBody(version = "0")),
-                Arguments.of("version", metadataBody(version = "3.7")),
-                Arguments.of("version", metadataBody(version = "3.0")),
-                Arguments.of("version", metadataBody(version = "\"3\"")),
+                Arguments.of("Invalid value at version", metadataBody(version = "3.7")),
+                Arguments.of("Invalid value at version", metadataBody(version = "3.0")),
+                Arguments.of("Invalid value at version", metadataBody(version = "\"3\"")),
                 Arguments.of(
                     "instanceMetadata: must contain at least one field",
                     metadataBody(instanceMetadata = "{}"),
                 ),
                 Arguments.of(
-                    "instanceValueMetdata",
+                    "Unknown field: instanceMetadata.instanceValueMetdata",
                     metadataBody(instanceMetadata = """{"instanceValueMetdata": []}"""),
                 ),
                 Arguments.of(
-                    "unexpected",
+                    "Unknown field: unexpected",
                     metadataBody().replace("\"version\": 2,", "\"version\": 2, \"unexpected\": true,"),
                 ),
                 Arguments.of(
-                    "unexpected",
+                    "Unknown field: instanceMetadata.instanceValueMetadata[0].unexpected",
                     metadataBody(
                         instanceMetadata =
                             valueMetadata(
                                 """{"key":"caseId","displayName":"Case ID","type":"STRING","unexpected":0}""",
                             ),
                     ),
+                ),
+                Arguments.of(
+                    "instanceMetadata.instanceValueMetadata[0].displayName: missing or null value",
+                    metadataBody(instanceMetadata = valueMetadata("""{"key":"caseId","type":"STRING"}""")),
                 ),
                 Arguments.of(
                     "Duplicate Object property \"version\"",
@@ -595,6 +618,51 @@ class IsyGravingApplicationTest {
                 ),
             )
 
+        @JvmStatic
+        fun oversizedMetadataRequests(): List<Arguments> {
+            val longText = "a".repeat(256)
+            val fields = valueMetadata(CASE_ID_FIELD)
+            return listOf(
+                Arguments.of(
+                    "integrationDisplayName: must be at most 255 characters",
+                    metadataBody(integrationDisplayName = longText),
+                ),
+                Arguments.of(
+                    "sourceApplicationIntegrationUri: must be at most 255 characters",
+                    metadataBody(sourceApplicationIntegrationUri = "https://example.org/".padEnd(256, 'x')),
+                ),
+                Arguments.of(
+                    "instanceMetadata.instanceValueMetadata[0].key: must be at most 255 characters",
+                    metadataBody(instanceMetadata = valueMetadata(metadataField(longText, "Case ID"))),
+                ),
+                Arguments.of(
+                    "objectMetadata.instanceValueMetadata[0].displayName: must be at most 255 characters",
+                    metadataBody(
+                        instanceMetadata =
+                            collectionMetadata(
+                                metadataCollection("recipients", valueMetadata(metadataField("caseId", longText))),
+                            ),
+                    ),
+                ),
+                Arguments.of(
+                    "instanceMetadata.instanceObjectCollectionMetadata[0].key: must be at most 255 characters",
+                    metadataBody(
+                        instanceMetadata = collectionMetadata(metadataCollection(longText, fields, "Recipients")),
+                    ),
+                ),
+                Arguments.of(
+                    "instanceMetadata.instanceObjectCollectionMetadata[0].displayName: must be at most 255 characters",
+                    metadataBody(
+                        instanceMetadata = collectionMetadata(metadataCollection("recipients", fields, longText)),
+                    ),
+                ),
+                Arguments.of(
+                    "instanceMetadata.categories[0].displayName: must be at most 255 characters",
+                    metadataBody(instanceMetadata = categoryMetadata(longText, fields)),
+                ),
+            )
+        }
+
         @Container
         @JvmStatic
         val postgres: PostgreSQLContainer = PostgreSQLContainer("postgres:16-alpine")
@@ -616,18 +684,26 @@ private fun metadataBody(
     integrationId: String = "case",
     version: String = "2",
     instanceMetadata: String = valueMetadata(CASE_ID_FIELD),
+    integrationDisplayName: String = "ISY Graving",
+    sourceApplicationIntegrationUri: String? = null,
 ): String =
     """
     {
       "sourceApplicationId": "999",
       "sourceApplicationIntegrationId": "$integrationId",
-      "integrationDisplayName": "ISY Graving",
+      "integrationDisplayName": "$integrationDisplayName",
+      "sourceApplicationIntegrationUri": ${sourceApplicationIntegrationUri?.let { "\"$it\"" } ?: "null"},
       "version": $version,
       "instanceMetadata": $instanceMetadata
     }
     """.trimIndent()
 
 private fun valueMetadata(vararg fields: String): String = """{"instanceValueMetadata":[${fields.joinToString()}]}"""
+
+private fun metadataField(
+    key: String,
+    displayName: String,
+): String = """{"key":"$key","displayName":"$displayName","type":"STRING"}"""
 
 private fun collectionMetadata(vararg collections: String): String =
     """{"instanceObjectCollectionMetadata":[${collections.joinToString()}]}"""
@@ -637,6 +713,11 @@ private fun metadataCollection(
     content: String,
     displayName: String = key,
 ): String = """{"key":"$key","displayName":"$displayName","objectMetadata":$content}"""
+
+private fun categoryMetadata(
+    displayName: String,
+    content: String,
+): String = """{"categories":[{"displayName":"$displayName","content":$content}]}"""
 
 private const val CASE_ID_FIELD = """{"key":"caseId","displayName":"Case ID","type":"STRING"}"""
 

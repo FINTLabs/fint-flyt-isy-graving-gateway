@@ -37,7 +37,9 @@ class IsyGravingMetadataController(
 
     @Operation(
         summary = "Register integration metadata",
-        description = "Submits a complete metadata version for a case or journal post in the current organization.",
+        description =
+            "Submits a complete metadata version for a case or journal post in the current organization. " +
+                "Keys, display names and the integration URI can be up to $MAX_METADATA_TEXT_LENGTH characters.",
         requestBody =
             OpenApiRequestBody(
                 required = true,
@@ -115,26 +117,7 @@ class IsyGravingMetadataController(
     }
 }
 
-private const val CASE_METADATA = """
-{
-  "sourceApplicationIntegrationId": "case",
-  "integrationDisplayName": "ISY Graving case",
-  "version": 1,
-  "instanceMetadata": {
-    "instanceValueMetadata": [
-      { "key": "caseId", "displayName": "Case ID", "type": "STRING" }
-    ]
-  }
-}
-"""
-
-private const val JOURNAL_POST_METADATA = """
-{
-  "sourceApplicationIntegrationId": "journalpost",
-  "integrationDisplayName": "ISY Graving journal post",
-  "version": 1,
-  "instanceMetadata": {
-    "instanceValueMetadata": [
+private const val CASE_METADATA_FIELDS = """
       { "key": "tenant", "displayName": "Tenant", "type": "STRING" },
       { "key": "id", "displayName": "ID", "type": "STRING" },
       { "key": "caseId", "displayName": "Case ID", "type": "STRING" },
@@ -151,7 +134,27 @@ private const val JOURNAL_POST_METADATA = """
       { "key": "caseYear", "displayName": "Case year", "type": "STRING" },
       { "key": "caseResponsible", "displayName": "Case worker", "type": "STRING" },
       { "key": "status", "displayName": "Status", "type": "STRING" },
-      { "key": "statusName", "displayName": "Status name", "type": "STRING" },
+      { "key": "statusName", "displayName": "Status name", "type": "STRING" }"""
+
+private const val CASE_METADATA = """
+{
+  "sourceApplicationIntegrationId": "case",
+  "integrationDisplayName": "ISY Graving case",
+  "version": 1,
+  "instanceMetadata": {
+    "instanceValueMetadata": [$CASE_METADATA_FIELDS
+    ]
+  }
+}
+"""
+
+private const val JOURNAL_POST_METADATA = """
+{
+  "sourceApplicationIntegrationId": "journalpost",
+  "integrationDisplayName": "ISY Graving journal post",
+  "version": 1,
+  "instanceMetadata": {
+    "instanceValueMetadata": [$CASE_METADATA_FIELDS,
       { "key": "archiveCaseId", "displayName": "Archive case ID", "type": "STRING" }
     ],
     "instanceObjectCollectionMetadata": [

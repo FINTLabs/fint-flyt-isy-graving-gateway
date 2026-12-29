@@ -12,6 +12,8 @@ internal object IsyGravingMetadataValidator : Validator {
         errors: Errors,
     ) {
         val request = target as IsyGravingMetadataRequest
+        validateLength(request.integrationDisplayName, "integrationDisplayName", errors)
+        request.sourceApplicationIntegrationUri?.let { validateLength(it, "sourceApplicationIntegrationUri", errors) }
         if (!validateContent(request.instanceMetadata, "instanceMetadata", errors)) {
             errors.rejectValue("instanceMetadata", "EmptyMetadata", "must contain at least one field")
         }
@@ -27,19 +29,19 @@ internal object IsyGravingMetadataValidator : Validator {
         content.instanceValueMetadata.forEachIndexed { index, field ->
             val fieldPath = "$path.instanceValueMetadata[$index]"
             validateKey(field.key, fieldPath, keys, errors)
-            validateDisplayName(field.displayName, fieldPath, errors)
+            validateRequiredText(field.displayName, "$fieldPath.displayName", errors)
         }
         content.instanceObjectCollectionMetadata.forEachIndexed { index, collection ->
             val collectionPath = "$path.instanceObjectCollectionMetadata[$index]"
             validateKey(collection.key, collectionPath, keys, errors)
-            validateDisplayName(collection.displayName, collectionPath, errors)
+            validateRequiredText(collection.displayName, "$collectionPath.displayName", errors)
             if (validateContent(collection.objectMetadata, "$collectionPath.objectMetadata", errors)) {
                 hasFields = true
             }
         }
         content.categories.forEachIndexed { index, category ->
             val categoryPath = "$path.categories[$index]"
-            validateDisplayName(category.displayName, categoryPath, errors)
+            validateRequiredText(category.displayName, "$categoryPath.displayName", errors)
             // Categories group fields for display within the same mapped object.
             if (validateContent(category.content, "$categoryPath.content", errors, keys)) {
                 hasFields = true
@@ -54,20 +56,35 @@ internal object IsyGravingMetadataValidator : Validator {
         keys: MutableSet<String>,
         errors: Errors,
     ) {
-        if (key.isBlank()) {
-            errors.rejectValue("$path.key", "NotBlank", "must not be blank")
-        } else if (!keys.add(key)) {
+        if (validateRequiredText(key, "$path.key", errors) && !keys.add(key)) {
             errors.rejectValue("$path.key", "DuplicateKey", "duplicate key '$key' in the same object")
         }
     }
 
-    private fun validateDisplayName(
-        displayName: String,
+    private fun validateRequiredText(
+        value: String,
         path: String,
         errors: Errors,
-    ) {
-        if (displayName.isBlank()) {
-            errors.rejectValue("$path.displayName", "NotBlank", "must not be blank")
+    ): Boolean {
+        if (value.isBlank()) {
+            errors.rejectValue(path, "NotBlank", "must not be blank")
+            return false
         }
+        return validateLength(value, path, errors)
+    }
+
+    private fun validateLength(
+        value: String,
+        path: String,
+        errors: Errors,
+    ): Boolean {
+        if (Character.codePointCount(value, 0, value.length) > MAX_METADATA_TEXT_LENGTH) {
+            errors.rejectValue(path, "MaxLength", "must be at most $MAX_METADATA_TEXT_LENGTH characters")
+            return false
+        }
+        return true
     }
 }
+
+// Matches the varchar columns in intgr-conf-service's discovery schema.
+internal const val MAX_METADATA_TEXT_LENGTH = 255
