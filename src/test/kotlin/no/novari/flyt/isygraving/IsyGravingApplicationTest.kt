@@ -15,7 +15,9 @@ import no.novari.flyt.isygraving.gateway.instance.mapping.MultipleMainDocumentsE
 import no.novari.flyt.isygraving.gateway.instance.model.CaseInstance
 import no.novari.flyt.isygraving.gateway.instance.model.CaseStatus
 import no.novari.flyt.isygraving.gateway.instance.model.JournalPostInstance
+import no.novari.flyt.isygraving.gateway.metadata.MetadataRegistrationClient
 import no.novari.flyt.kafka.instanceflow.headers.InstanceFlowHeaders
+import no.novari.flyt.security.SourceApplication
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.endsWith
 import org.hamcrest.Matchers.startsWith
@@ -24,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -111,11 +114,55 @@ class IsyGravingApplicationTest {
     @MockitoBean
     private lateinit var archiveCaseClient: ArchiveCaseClient
 
+    @MockitoBean
+    private lateinit var metadataRegistrationClient: MetadataRegistrationClient
+
     @MockitoSpyBean
     private lateinit var dispatchContextService: DispatchContextService
 
     @Autowired
     private lateinit var caseDispatchService: CaseDispatchService
+
+    @ParameterizedTest
+    @ValueSource(strings = ["case", "journalpost"])
+    fun `the ISY Graving client can register metadata for either integration`(integrationId: String) {
+        whenever(jwtDecoder.decode(any())).thenReturn(token(ISY_GRAVING_CLIENT))
+
+        postMetadata(metadataBody(integrationId)).andExpect(status().isAccepted)
+
+        verify(metadataRegistrationClient).register(
+            argThat {
+                sourceApplicationId == SourceApplication.ISY_GRAVING.id &&
+                    sourceApplicationIntegrationId == integrationId &&
+                    version == 2L &&
+                    instanceMetadata.instanceValueMetadata.single().key == "caseId"
+            },
+        )
+    }
+
+    @Test
+    fun `only the ISY Graving client can register metadata`() {
+        val body = metadataBody("case")
+        postMetadata(body, authenticated = false).andExpect(status().isUnauthorized)
+
+        whenever(jwtDecoder.decode(any())).thenReturn(token("another-client"))
+        postMetadata(body).andExpect(status().isUnauthorized)
+
+        verifyNoInteractions(metadataRegistrationClient)
+    }
+
+    @ParameterizedTest
+    @CsvSource("unknown, 2", "case, 0")
+    fun `invalid metadata is rejected before registration`(
+        integrationId: String,
+        version: Int,
+    ) {
+        whenever(jwtDecoder.decode(any())).thenReturn(token(ISY_GRAVING_CLIENT))
+
+        postMetadata(metadataBody(integrationId, version)).andExpect(status().isBadRequest)
+
+        verifyNoInteractions(metadataRegistrationClient)
+    }
 
     @ParameterizedTest
     @CsvSource("$ISY_GRAVING_CLIENT, 200", "internal-client, 401", "another-client, 401")
@@ -416,6 +463,18 @@ class IsyGravingApplicationTest {
     private fun getWithoutToken(path: String): MockHttpServletResponse =
         mvc.perform(get(CONTEXT_PATH + path).contextPath(CONTEXT_PATH)).andReturn().response
 
+    private fun postMetadata(
+        body: String,
+        authenticated: Boolean = true,
+    ): ResultActions =
+        mvc.perform(
+            post("$CONTEXT_PATH/api/isygraving/metadata")
+                .contextPath(CONTEXT_PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .apply { if (authenticated) header("Authorization", "Bearer token") },
+        )
+
     companion object {
         @Container
         @JvmStatic
@@ -433,6 +492,24 @@ class IsyGravingApplicationTest {
         }
     }
 }
+
+private fun metadataBody(
+    integrationId: String,
+    version: Int = 2,
+): String =
+    """
+    {
+      "sourceApplicationId": "999",
+      "sourceApplicationIntegrationId": "$integrationId",
+      "integrationDisplayName": "ISY Graving",
+      "version": $version,
+      "instanceMetadata": {
+        "instanceValueMetadata": [
+          {"key":"caseId","displayName":"Case ID","type":"STRING"}
+        ]
+      }
+    }
+    """.trimIndent()
 
 private const val ISY_GRAVING_CLIENT = "isygraving-client"
 private const val CONTEXT_PATH = "/beta/afk-no"

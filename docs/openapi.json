@@ -12,6 +12,10 @@
   ],
   "tags": [
     {
+      "description": "Register versioned field definitions for ISY Graving integrations.",
+      "name": "Metadata"
+    },
+    {
       "description": "Receive ISY Graving cases and journal posts, and retrieve case status.",
       "name": "Instances"
     }
@@ -203,6 +207,105 @@
         "summary": "Get case status",
         "tags": [
           "Instances"
+        ]
+      }
+    },
+    "/api/isygraving/metadata": {
+      "post": {
+        "description": "Submits a complete metadata version for a case or journal post in the current organization.",
+        "operationId": "registerMetadata",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "case": {
+                  "description": "case",
+                  "value": {
+                    "sourceApplicationIntegrationId": "case",
+                    "integrationDisplayName": "ISY Graving case",
+                    "version": 1,
+                    "instanceMetadata": {
+                      "instanceValueMetadata": [
+                        {
+                          "key": "caseId",
+                          "displayName": "Case ID",
+                          "type": "STRING"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "journalpost": {
+                  "description": "journalpost",
+                  "value": {
+                    "sourceApplicationIntegrationId": "journalpost",
+                    "integrationDisplayName": "ISY Graving journal post",
+                    "version": 1,
+                    "instanceMetadata": {
+                      "instanceValueMetadata": [
+                        {
+                          "key": "archiveCaseId",
+                          "displayName": "Archive case ID",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "mainDocumentBase64",
+                          "displayName": "Main document",
+                          "type": "FILE"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/IsyGravingMetadataRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Flyt has stored the metadata version."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid metadata."
+          },
+          "401": {
+            "description": "Missing or invalid bearer token, or a token from another client."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The metadata version already exists."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Flyt could not confirm registration of the metadata."
+          }
+        },
+        "summary": "Register integration metadata",
+        "tags": [
+          "Metadata"
         ]
       }
     }
@@ -469,6 +572,151 @@
           "mediaType",
           "status",
           "title"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "error",
+          "path",
+          "status",
+          "timestamp"
+        ]
+      },
+      "InstanceMetadataCategory": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/InstanceMetadataContent"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "displayName"
+        ]
+      },
+      "InstanceMetadataContent": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstanceMetadataCategory"
+            }
+          },
+          "instanceObjectCollectionMetadata": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstanceObjectCollectionMetadata"
+            }
+          },
+          "instanceValueMetadata": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstanceValueMetadata"
+            }
+          }
+        }
+      },
+      "InstanceObjectCollectionMetadata": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "objectMetadata": {
+            "$ref": "#/components/schemas/InstanceMetadataContent"
+          }
+        },
+        "required": [
+          "displayName",
+          "key",
+          "objectMetadata"
+        ]
+      },
+      "InstanceValueMetadata": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "STRING",
+              "BOOLEAN",
+              "FILE"
+            ]
+          }
+        },
+        "required": [
+          "displayName",
+          "key",
+          "type"
+        ]
+      },
+      "IsyGravingMetadataRequest": {
+        "type": "object",
+        "properties": {
+          "instanceMetadata": {
+            "$ref": "#/components/schemas/InstanceMetadataContent"
+          },
+          "integrationDisplayName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceApplicationIntegrationId": {
+            "type": "string",
+            "pattern": "^(case|journalpost)$"
+          },
+          "sourceApplicationIntegrationUri": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "instanceMetadata",
+          "integrationDisplayName",
+          "sourceApplicationIntegrationId",
+          "version"
         ]
       },
       "JournalEntry": {
