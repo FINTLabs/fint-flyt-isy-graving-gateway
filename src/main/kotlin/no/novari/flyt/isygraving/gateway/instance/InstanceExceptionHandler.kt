@@ -1,6 +1,7 @@
 package no.novari.flyt.isygraving.gateway.instance
 
 import no.novari.flyt.gateway.instance.error.GatewayExceptionHandler
+import no.novari.flyt.isygraving.gateway.metadata.IsyGravingMetadataController
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpHeaders
@@ -19,7 +20,7 @@ import org.springframework.web.context.request.WebRequest
  * with a hint for unquoted URLs. Everything else, such as a 502 from file-service, is answered by the starter's
  * [GatewayExceptionHandler]. Ordered first, so it wins over the starter's default advice.
  */
-@RestControllerAdvice(assignableTypes = [IsyGravingInstanceController::class])
+@RestControllerAdvice(assignableTypes = [IsyGravingInstanceController::class, IsyGravingMetadataController::class])
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class InstanceExceptionHandler : GatewayExceptionHandler() {
     override fun handleMethodArgumentNotValid(

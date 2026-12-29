@@ -1,5 +1,8 @@
 package no.novari.flyt.isygraving.gateway.metadata
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import no.novari.flyt.gateway.metadata.model.InstanceMetadataContent
 import no.novari.flyt.gateway.metadata.model.InstanceValueMetadata
 import no.novari.flyt.gateway.metadata.model.IntegrationMetadata
@@ -7,6 +10,7 @@ import no.novari.flyt.security.SourceApplication
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -87,6 +91,34 @@ class MetadataRegistrationClientTest {
             assertEquals("Metadata version 2 already exists for case.", exception.reason)
         }
         server.verify()
+    }
+
+    @Test
+    fun `logs upstream validation details while returning a gateway error message`() {
+        server
+            .expect(requestTo(METADATA_URL))
+            .andRespond(
+                withStatus(HttpStatus.BAD_REQUEST)
+                    .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                    .body("""{"detail":"Field caseId is invalid"}"""),
+            )
+        val logger = LoggerFactory.getLogger(MetadataRegistrationClient::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            val exception = assertFailsWith<ResponseStatusException> { client.register(metadata) }
+
+            assertEquals(HttpStatus.BAD_REQUEST, exception.statusCode)
+            assertEquals("Flyt rejected the metadata.", exception.reason)
+            assertEquals(
+                """Flyt rejected metadata for case version 2: {"detail":"Field caseId is invalid"}""",
+                appender.list.single().formattedMessage,
+            )
+            server.verify()
+        } finally {
+            logger.detachAppender(appender)
+            appender.stop()
+        }
     }
 
     @Test

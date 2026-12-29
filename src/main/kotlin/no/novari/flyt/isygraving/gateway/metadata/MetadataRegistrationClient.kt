@@ -5,11 +5,13 @@ import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
+import org.springframework.http.client.ClientHttpResponse
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import org.springframework.web.server.ResponseStatusException
+import java.io.IOException
 
 @Component
 class MetadataRegistrationClient(
@@ -24,7 +26,13 @@ class MetadataRegistrationClient(
                     .uri("/metadata")
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(metadata)
-                    .exchange { _, response -> response.statusCode }
+                    .exchange { _, response ->
+                        response.statusCode.also {
+                            if (it == HttpStatus.BAD_REQUEST) {
+                                logRejectedMetadata(metadata, response)
+                            }
+                        }
+                    }
             } catch (exception: RestClientException) {
                 throw registrationFailed("Could not reach the metadata API", exception)
             } catch (exception: OAuth2AuthorizationException) {
@@ -53,6 +61,29 @@ class MetadataRegistrationClient(
         }
     }
 
+    private fun logRejectedMetadata(
+        metadata: IntegrationMetadata,
+        response: ClientHttpResponse,
+    ) {
+        val detail =
+            try {
+                response.body
+                    .readNBytes(MAX_REJECTION_DETAIL_BYTES)
+                    .toString(Charsets.UTF_8)
+                    .replace('\n', ' ')
+                    .replace('\r', ' ')
+                    .ifBlank { "empty response" }
+            } catch (_: IOException) {
+                "response body unavailable"
+            }
+        log.warn(
+            "Flyt rejected metadata for {} version {}: {}",
+            metadata.sourceApplicationIntegrationId,
+            metadata.version,
+            detail,
+        )
+    }
+
     private fun registrationFailed(
         message: String,
         cause: Throwable? = null,
@@ -62,6 +93,7 @@ class MetadataRegistrationClient(
     }
 
     private companion object {
+        const val MAX_REJECTION_DETAIL_BYTES = 512
         val log = LoggerFactory.getLogger(MetadataRegistrationClient::class.java)
     }
 }

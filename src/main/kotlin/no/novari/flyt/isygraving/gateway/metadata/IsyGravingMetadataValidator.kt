@@ -1,0 +1,73 @@
+package no.novari.flyt.isygraving.gateway.metadata
+
+import no.novari.flyt.gateway.metadata.model.InstanceMetadataContent
+import org.springframework.validation.Errors
+import org.springframework.validation.Validator
+
+internal object IsyGravingMetadataValidator : Validator {
+    override fun supports(clazz: Class<*>): Boolean = clazz == IsyGravingMetadataRequest::class.java
+
+    override fun validate(
+        target: Any,
+        errors: Errors,
+    ) {
+        val request = target as IsyGravingMetadataRequest
+        if (!validateContent(request.instanceMetadata, "instanceMetadata", errors)) {
+            errors.rejectValue("instanceMetadata", "EmptyMetadata", "must contain at least one field")
+        }
+    }
+
+    private fun validateContent(
+        content: InstanceMetadataContent,
+        path: String,
+        errors: Errors,
+        keys: MutableSet<String> = mutableSetOf(),
+    ): Boolean {
+        var hasFields = content.instanceValueMetadata.isNotEmpty()
+        content.instanceValueMetadata.forEachIndexed { index, field ->
+            val fieldPath = "$path.instanceValueMetadata[$index]"
+            validateKey(field.key, fieldPath, keys, errors)
+            validateDisplayName(field.displayName, fieldPath, errors)
+        }
+        content.instanceObjectCollectionMetadata.forEachIndexed { index, collection ->
+            val collectionPath = "$path.instanceObjectCollectionMetadata[$index]"
+            validateKey(collection.key, collectionPath, keys, errors)
+            validateDisplayName(collection.displayName, collectionPath, errors)
+            if (validateContent(collection.objectMetadata, "$collectionPath.objectMetadata", errors)) {
+                hasFields = true
+            }
+        }
+        content.categories.forEachIndexed { index, category ->
+            val categoryPath = "$path.categories[$index]"
+            validateDisplayName(category.displayName, categoryPath, errors)
+            // Categories group fields for display within the same mapped object.
+            if (validateContent(category.content, "$categoryPath.content", errors, keys)) {
+                hasFields = true
+            }
+        }
+        return hasFields
+    }
+
+    private fun validateKey(
+        key: String,
+        path: String,
+        keys: MutableSet<String>,
+        errors: Errors,
+    ) {
+        if (key.isBlank()) {
+            errors.rejectValue("$path.key", "NotBlank", "must not be blank")
+        } else if (!keys.add(key)) {
+            errors.rejectValue("$path.key", "DuplicateKey", "duplicate key '$key' in the same object")
+        }
+    }
+
+    private fun validateDisplayName(
+        displayName: String,
+        path: String,
+        errors: Errors,
+    ) {
+        if (displayName.isBlank()) {
+            errors.rejectValue("$path.displayName", "NotBlank", "must not be blank")
+        }
+    }
+}
