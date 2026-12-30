@@ -12,6 +12,10 @@
   ],
   "tags": [
     {
+      "description": "Register versioned field definitions for ISY Graving integrations.",
+      "name": "Metadata"
+    },
+    {
       "description": "Receive ISY Graving cases and journal posts, and retrieve case status.",
       "name": "Instances"
     }
@@ -203,6 +207,403 @@
         "summary": "Get case status",
         "tags": [
           "Instances"
+        ]
+      }
+    },
+    "/api/isygraving/metadata": {
+      "post": {
+        "description": "Submits a complete metadata version for a case or journal post in the current organization. Keys, display names and the integration URI can be up to 255 characters.",
+        "operationId": "registerMetadata",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "case": {
+                  "description": "case",
+                  "value": {
+                    "sourceApplicationIntegrationId": "case",
+                    "integrationDisplayName": "ISY Graving case",
+                    "version": 1,
+                    "instanceMetadata": {
+                      "instanceValueMetadata": [
+                        {
+                          "key": "tenant",
+                          "displayName": "Tenant",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "id",
+                          "displayName": "ID",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseId",
+                          "displayName": "Case ID",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseType",
+                          "displayName": "Case type",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "businessArea",
+                          "displayName": "Business area",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "businessAreaType",
+                          "displayName": "Business area type",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseArchiveGuid",
+                          "displayName": "Archive GUID",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "municipalityName",
+                          "displayName": "Municipality",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "locationReference",
+                          "displayName": "Location reference",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "locationReferenceFull",
+                          "displayName": "Full location reference",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "locationReferenceFormatted",
+                          "displayName": "Formatted location reference",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "streetName",
+                          "displayName": "Street name",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseDate",
+                          "displayName": "Case date",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseYear",
+                          "displayName": "Case year",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseResponsible",
+                          "displayName": "Case worker",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "status",
+                          "displayName": "Status",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "statusName",
+                          "displayName": "Status name",
+                          "type": "STRING"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "journalpost": {
+                  "description": "journalpost",
+                  "value": {
+                    "sourceApplicationIntegrationId": "journalpost",
+                    "integrationDisplayName": "ISY Graving journal post",
+                    "version": 1,
+                    "instanceMetadata": {
+                      "instanceValueMetadata": [
+                        {
+                          "key": "tenant",
+                          "displayName": "Tenant",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "id",
+                          "displayName": "ID",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseId",
+                          "displayName": "Case ID",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseType",
+                          "displayName": "Case type",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "businessArea",
+                          "displayName": "Business area",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "businessAreaType",
+                          "displayName": "Business area type",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseArchiveGuid",
+                          "displayName": "Archive GUID",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "municipalityName",
+                          "displayName": "Municipality",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "locationReference",
+                          "displayName": "Location reference",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "locationReferenceFull",
+                          "displayName": "Full location reference",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "locationReferenceFormatted",
+                          "displayName": "Formatted location reference",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "streetName",
+                          "displayName": "Street name",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseDate",
+                          "displayName": "Case date",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseYear",
+                          "displayName": "Case year",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "caseResponsible",
+                          "displayName": "Case worker",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "status",
+                          "displayName": "Status",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "statusName",
+                          "displayName": "Status name",
+                          "type": "STRING"
+                        },
+                        {
+                          "key": "archiveCaseId",
+                          "displayName": "Archive case ID",
+                          "type": "STRING"
+                        }
+                      ],
+                      "instanceObjectCollectionMetadata": [
+                        {
+                          "key": "recipients",
+                          "displayName": "Recipients",
+                          "objectMetadata": {
+                            "instanceValueMetadata": [
+                              {
+                                "key": "name",
+                                "displayName": "Name",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "address",
+                                "displayName": "Address",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "postalCode",
+                                "displayName": "Postal code",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "city",
+                                "displayName": "City",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "organizationNumber",
+                                "displayName": "Organization number",
+                                "type": "STRING"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "key": "journalEntries",
+                          "displayName": "Journal entries",
+                          "objectMetadata": {
+                            "instanceValueMetadata": [
+                              {
+                                "key": "documentType",
+                                "displayName": "Document type",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "documentTypeDescription",
+                                "displayName": "Document type description",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "description",
+                                "displayName": "Description",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "mainDocumentTitle",
+                                "displayName": "Main document title",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "mainDocumentFileName",
+                                "displayName": "Main document file name",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "mainDocumentTags",
+                                "displayName": "Main document tags",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "mainDocumentLastModified",
+                                "displayName": "Main document last modified",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "mainDocumentStatus",
+                                "displayName": "Main document status",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "mainDocumentMediaType",
+                                "displayName": "Main document media type",
+                                "type": "STRING"
+                              },
+                              {
+                                "key": "mainDocumentBase64",
+                                "displayName": "Main document",
+                                "type": "FILE"
+                              }
+                            ],
+                            "instanceObjectCollectionMetadata": [
+                              {
+                                "key": "attachments",
+                                "displayName": "Attachments",
+                                "objectMetadata": {
+                                  "instanceValueMetadata": [
+                                    {
+                                      "key": "title",
+                                      "displayName": "Title",
+                                      "type": "STRING"
+                                    },
+                                    {
+                                      "key": "fileName",
+                                      "displayName": "File name",
+                                      "type": "STRING"
+                                    },
+                                    {
+                                      "key": "tags",
+                                      "displayName": "Tags",
+                                      "type": "STRING"
+                                    },
+                                    {
+                                      "key": "lastModified",
+                                      "displayName": "Last modified",
+                                      "type": "STRING"
+                                    },
+                                    {
+                                      "key": "status",
+                                      "displayName": "Status",
+                                      "type": "STRING"
+                                    },
+                                    {
+                                      "key": "mediaType",
+                                      "displayName": "Media type",
+                                      "type": "STRING"
+                                    },
+                                    {
+                                      "key": "documentBase64",
+                                      "displayName": "File",
+                                      "type": "FILE"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/IsyGravingMetadataRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Flyt has stored the metadata version."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid metadata. The response describes the invalid fields."
+          },
+          "401": {
+            "description": "Missing or invalid bearer token, or a token from another client."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The metadata version already exists."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Flyt could not confirm registration of the metadata. The version may have been stored if the call timed out. Resubmitting the same version can return 409 Conflict."
+          }
+        },
+        "summary": "Register integration metadata",
+        "tags": [
+          "Metadata"
         ]
       }
     }
@@ -469,6 +870,151 @@
           "mediaType",
           "status",
           "title"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "error",
+          "path",
+          "status",
+          "timestamp"
+        ]
+      },
+      "InstanceMetadataCategory": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/InstanceMetadataContent"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "displayName"
+        ]
+      },
+      "InstanceMetadataContent": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstanceMetadataCategory"
+            }
+          },
+          "instanceObjectCollectionMetadata": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstanceObjectCollectionMetadata"
+            }
+          },
+          "instanceValueMetadata": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstanceValueMetadata"
+            }
+          }
+        }
+      },
+      "InstanceObjectCollectionMetadata": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "objectMetadata": {
+            "$ref": "#/components/schemas/InstanceMetadataContent"
+          }
+        },
+        "required": [
+          "displayName",
+          "key",
+          "objectMetadata"
+        ]
+      },
+      "InstanceValueMetadata": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "STRING",
+              "BOOLEAN",
+              "FILE"
+            ]
+          }
+        },
+        "required": [
+          "displayName",
+          "key",
+          "type"
+        ]
+      },
+      "IsyGravingMetadataRequest": {
+        "type": "object",
+        "properties": {
+          "instanceMetadata": {
+            "$ref": "#/components/schemas/InstanceMetadataContent"
+          },
+          "integrationDisplayName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceApplicationIntegrationId": {
+            "type": "string",
+            "pattern": "^(case|journalpost)$"
+          },
+          "sourceApplicationIntegrationUri": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "instanceMetadata",
+          "integrationDisplayName",
+          "sourceApplicationIntegrationId",
+          "version"
         ]
       },
       "JournalEntry": {

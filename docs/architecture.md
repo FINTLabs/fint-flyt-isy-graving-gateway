@@ -1,9 +1,9 @@
 # Architecture
 
-The ISY Graving gateway receives instances from ISY Graving and hands them to FINT Flyt through
+The ISY Graving gateway receives instances and versioned metadata from ISY Graving. It hands instances to FINT Flyt through
 [flyt-gateway-starter](https://github.com/FINTLabs/fint-flyt-gateway-starter), which does the processing; see its
-[architecture](https://github.com/FINTLabs/fint-flyt-gateway-starter/blob/main/docs/architecture.md). Blue is the
-gateway, turquoise is other systems.
+[architecture](https://github.com/FINTLabs/fint-flyt-gateway-starter/blob/main/docs/architecture.md). It registers metadata
+synchronously in `fint-flyt-intgr-conf-service`. Blue is the gateway, turquoise is other systems.
 
 ## C4 level 1: System context
 
@@ -11,7 +11,7 @@ gateway, turquoise is other systems.
 C4Context
     title ISY Graving gateway
 
-    System_Ext(source, "ISY Graving", "Sends instances.")
+    System_Ext(source, "ISY Graving", "Sends instances and metadata.")
     System_Ext(nam, "NAM", "OAuth2 tokens.")
     System(gateway, "fint-flyt-isy-graving-gateway", "Maps ISY Graving instances to Flyt.")
     System_Ext(kafka, "Kafka", "Instance, dispatch and error events.")
@@ -46,14 +46,20 @@ C4Context
 C4Component
     title Components of the ISY Graving gateway
 
-    Component_Ext(source, "ISY Graving", "HTTP client", "Instances and status.")
+    Component_Ext(source, "ISY Graving", "HTTP client", "Instances, status and metadata.")
     Component(controller, "IsyGravingInstanceController", "Spring MVC", "Case and journal post, status.")
+    Component(metadataController, "IsyGravingMetadataController", "Spring MVC", "Validates versioned case and journal post metadata.")
+    Component(metadataClient, "MetadataRegistrationClient", "RestClient", "Registers metadata with internal OAuth2.")
     Component(dispatch, "CaseDispatchService", "Kafka listener, Postgres", "Calls ISY back when the instance is archived.")
     Component_Ext(processors, "InstanceProcessor", "flyt-gateway-starter", "Created in InstanceProcessorConfiguration. Validates, checks, publishes.")
+    Component_Ext(intgrConf, "fint-flyt-intgr-conf-service", "HTTP", "Stores metadata for the current organization.")
     Component_Ext(services, "Kafka and services", "flyt-gateway-starter", "Events, files, history.")
     Component(mappers, "Case and JournalPost mapping", "Kotlin", "ISY Graving model to InstanceObject.")
 
     Rel(source, controller, "Posts")
+    Rel(source, metadataController, "POST /api/isygraving/metadata")
+    Rel(metadataController, metadataClient, "Registers metadata")
+    Rel(metadataClient, intgrConf, "POST /api/intern-klient/metadata")
     Rel(controller, processors, "Delegates")
     Rel(processors, mappers, "Maps")
     Rel(services, dispatch, "instance-dispatched")
@@ -67,17 +73,25 @@ C4Component
     UpdateRelStyle(dispatch, source, $textColor="#3B82F6", $lineColor="#3B82F6", $offsetX="10")
     UpdateRelStyle(processors, services, $textColor="#3B82F6", $lineColor="#3B82F6", $offsetX="20")
     UpdateElementStyle(controller, $bgColor="#93C5FD", $fontColor="#1F2937", $borderColor="#3B82F6")
+    UpdateElementStyle(metadataController, $bgColor="#93C5FD", $fontColor="#1F2937", $borderColor="#3B82F6")
+    UpdateElementStyle(metadataClient, $bgColor="#93C5FD", $fontColor="#1F2937", $borderColor="#3B82F6")
     UpdateElementStyle(mappers, $bgColor="#93C5FD", $fontColor="#1F2937", $borderColor="#3B82F6")
     UpdateElementStyle(dispatch, $bgColor="#93C5FD", $fontColor="#1F2937", $borderColor="#3B82F6")
     UpdateElementStyle(source, $bgColor="#A5F3FC", $fontColor="#1F2937", $borderColor="#06B6D4")
     UpdateElementStyle(processors, $bgColor="#A5F3FC", $fontColor="#1F2937", $borderColor="#06B6D4")
     UpdateElementStyle(services, $bgColor="#A5F3FC", $fontColor="#1F2937", $borderColor="#06B6D4")
+    UpdateElementStyle(intgrConf, $bgColor="#A5F3FC", $fontColor="#1F2937", $borderColor="#06B6D4")
     UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")
 ```
 
 - **IsyGravingInstanceController:** `POST /api/isygraving/instances/case` and `.../journalpost` take an instance as JSON,
   with a `callback` URL. `GET .../{sourceApplicationInstanceId}/status` returns `archiveCaseId` from history-service
   and nullable `archiveCaseSystemId` from archive-gateway through `CaseStatusService`.
+- **IsyGravingMetadataController:** `POST /api/isygraving/metadata` validates a complete version of the field definitions
+  for `case` or `journalpost`. The gateway supplies the source application ID from its security configuration.
+- **MetadataRegistrationClient:** posts to `/api/intern-klient/metadata` in `fint-flyt-intgr-conf-service` with the
+  deployment's organization context and internal OAuth2 credentials. The gateway returns `202` after confirmed storage.
+  A timed-out request can return `502` after storage, and a retry of that version can return `409`.
 - **InstanceProcessorConfiguration:** creates one `InstanceProcessor` per type, with a fixed integration ID and the instance
   ID from the payload. The callback is stored in `dispatch_context` (Postgres) after mapping and before publishing. If
   that fails, the client gets 500 and the instance is not published. A rejected instance stores nothing.

@@ -20,7 +20,7 @@ patches:
         value: "afk.no"
       - op: replace
         path: "/spec/ingress/basePath"
-        value: "/afk-no/api/isygraving/instances"
+        value: "/afk-no/api/isygraving"
       - op: replace
         path: "/spec/probes/startup/path"
         value: "/afk-no/actuator/health"

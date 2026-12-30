@@ -15,15 +15,22 @@ import no.novari.flyt.isygraving.gateway.instance.mapping.MultipleMainDocumentsE
 import no.novari.flyt.isygraving.gateway.instance.model.CaseInstance
 import no.novari.flyt.isygraving.gateway.instance.model.CaseStatus
 import no.novari.flyt.isygraving.gateway.instance.model.JournalPostInstance
+import no.novari.flyt.isygraving.gateway.metadata.MetadataRegistrationClient
 import no.novari.flyt.kafka.instanceflow.headers.InstanceFlowHeaders
+import no.novari.flyt.security.SourceApplication
 import org.assertj.core.api.Assertions.assertThat
+import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.endsWith
+import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -111,11 +118,90 @@ class IsyGravingApplicationTest {
     @MockitoBean
     private lateinit var archiveCaseClient: ArchiveCaseClient
 
+    @MockitoBean
+    private lateinit var metadataRegistrationClient: MetadataRegistrationClient
+
     @MockitoSpyBean
     private lateinit var dispatchContextService: DispatchContextService
 
     @Autowired
     private lateinit var caseDispatchService: CaseDispatchService
+
+    @ParameterizedTest
+    @ValueSource(strings = ["case", "journalpost"])
+    fun `the ISY Graving client can register metadata for either integration`(integrationId: String) {
+        whenever(jwtDecoder.decode(any())).thenReturn(token(ISY_GRAVING_CLIENT))
+
+        postMetadata(metadataBody(integrationId)).andExpect(status().isAccepted)
+
+        verify(metadataRegistrationClient).register(
+            argThat {
+                sourceApplicationId == SourceApplication.ISY_GRAVING.id &&
+                    sourceApplicationIntegrationId == integrationId &&
+                    version == 2L &&
+                    instanceMetadata.instanceValueMetadata.single().key == "caseId"
+            },
+        )
+    }
+
+    @Test
+    fun `only the ISY Graving client can register metadata`() {
+        val body = metadataBody("case")
+        postMetadata(body, authenticated = false).andExpect(status().isUnauthorized)
+
+        whenever(jwtDecoder.decode(any())).thenReturn(token("another-client"))
+        postMetadata(body).andExpect(status().isUnauthorized)
+
+        verifyNoInteractions(metadataRegistrationClient)
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidMetadataRequests", "oversizedMetadataRequests")
+    fun `invalid metadata is rejected before registration`(
+        expectedMessage: String,
+        body: String,
+    ) {
+        whenever(jwtDecoder.decode(any())).thenReturn(token(ISY_GRAVING_CLIENT))
+
+        postMetadata(body)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value(containsString(expectedMessage)))
+            .andExpect(jsonPath("$.message").value(not(containsString("no.novari.flyt"))))
+
+        verifyNoInteractions(metadataRegistrationClient)
+    }
+
+    @Test
+    fun `metadata accepts text at the database character limit`() {
+        whenever(jwtDecoder.decode(any())).thenReturn(token(ISY_GRAVING_CLIENT))
+        val text = "🚧".repeat(255)
+        val category = categoryMetadata(text, valueMetadata(metadataField(text, text)))
+        val body =
+            metadataBody(
+                integrationDisplayName = text,
+                sourceApplicationIntegrationUri = "https://example.org/".padEnd(255, 'x'),
+                instanceMetadata = collectionMetadata(metadataCollection(text, category, text)),
+            )
+
+        postMetadata(body).andExpect(status().isAccepted)
+
+        verify(metadataRegistrationClient).register(any())
+    }
+
+    @Test
+    fun `metadata can reuse a key in separate objects and contain fields only inside collections`() {
+        whenever(jwtDecoder.decode(any())).thenReturn(token(ISY_GRAVING_CLIENT))
+        val fields = valueMetadata(CASE_ID_FIELD)
+        val instanceMetadata =
+            collectionMetadata(
+                metadataCollection("journalEntries", fields),
+                metadataCollection("recipients", fields),
+            )
+
+        postMetadata(metadataBody("journalpost", instanceMetadata = instanceMetadata)).andExpect(status().isAccepted)
+
+        verify(metadataRegistrationClient).register(any())
+    }
 
     @ParameterizedTest
     @CsvSource("$ISY_GRAVING_CLIENT, 200", "internal-client, 401", "another-client, 401")
@@ -416,7 +502,167 @@ class IsyGravingApplicationTest {
     private fun getWithoutToken(path: String): MockHttpServletResponse =
         mvc.perform(get(CONTEXT_PATH + path).contextPath(CONTEXT_PATH)).andReturn().response
 
+    private fun postMetadata(
+        body: String,
+        authenticated: Boolean = true,
+    ): ResultActions =
+        mvc.perform(
+            post("$CONTEXT_PATH/api/isygraving/metadata")
+                .contextPath(CONTEXT_PATH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .apply { if (authenticated) header("Authorization", "Bearer token") },
+        )
+
     companion object {
+        @JvmStatic
+        fun invalidMetadataRequests(): List<Arguments> =
+            listOf(
+                Arguments.of("sourceApplicationIntegrationId: must be case or journalpost", metadataBody("unknown")),
+                Arguments.of("version: must be greater than 0", metadataBody(version = "0")),
+                Arguments.of("Invalid value at version", metadataBody(version = "3.7")),
+                Arguments.of("Invalid value at version", metadataBody(version = "3.0")),
+                Arguments.of("Invalid value at version", metadataBody(version = "\"3\"")),
+                Arguments.of(
+                    "instanceMetadata: must contain at least one field",
+                    metadataBody(instanceMetadata = "{}"),
+                ),
+                Arguments.of(
+                    "Unknown field: instanceMetadata.instanceValueMetdata",
+                    metadataBody(instanceMetadata = """{"instanceValueMetdata": []}"""),
+                ),
+                Arguments.of(
+                    "Unknown field: unexpected",
+                    metadataBody().replace("\"version\": 2,", "\"version\": 2, \"unexpected\": true,"),
+                ),
+                Arguments.of(
+                    "Unknown field: instanceMetadata.instanceValueMetadata[0].unexpected",
+                    metadataBody(
+                        instanceMetadata =
+                            valueMetadata(
+                                """{"key":"caseId","displayName":"Case ID","type":"STRING","unexpected":0}""",
+                            ),
+                    ),
+                ),
+                Arguments.of(
+                    "instanceMetadata.instanceValueMetadata[0].displayName: missing or null value",
+                    metadataBody(instanceMetadata = valueMetadata("""{"key":"caseId","type":"STRING"}""")),
+                ),
+                Arguments.of(
+                    "Duplicate Object property \"version\"",
+                    metadataBody().replace("\"version\": 2,", "\"version\": 2, \"version\": 3,"),
+                ),
+                Arguments.of(
+                    "instanceMetadata.instanceValueMetadata[1].key: duplicate key 'caseId'",
+                    metadataBody(instanceMetadata = valueMetadata(CASE_ID_FIELD, CASE_ID_FIELD)),
+                ),
+                Arguments.of(
+                    "objectMetadata.instanceValueMetadata[1].key: duplicate key 'caseId'",
+                    metadataBody(
+                        instanceMetadata =
+                            collectionMetadata(
+                                metadataCollection("recipients", valueMetadata(CASE_ID_FIELD, CASE_ID_FIELD)),
+                            ),
+                    ),
+                ),
+                Arguments.of(
+                    "instanceObjectCollectionMetadata[1].key: duplicate key 'recipients'",
+                    metadataBody(
+                        instanceMetadata =
+                            collectionMetadata(
+                                metadataCollection("recipients", valueMetadata(CASE_ID_FIELD)),
+                                metadataCollection("recipients", valueMetadata(CASE_ID_FIELD)),
+                            ),
+                    ),
+                ),
+                Arguments.of(
+                    "instanceValueMetadata[0].key: must not be blank",
+                    metadataBody(instanceMetadata = valueMetadata(CASE_ID_FIELD.replace("caseId", " "))),
+                ),
+                Arguments.of(
+                    "instanceValueMetadata[0].displayName: must not be blank",
+                    metadataBody(instanceMetadata = valueMetadata(CASE_ID_FIELD.replace("Case ID", " "))),
+                ),
+                Arguments.of(
+                    "instanceObjectCollectionMetadata[0].key: must not be blank",
+                    metadataBody(
+                        instanceMetadata = collectionMetadata(metadataCollection(" ", valueMetadata(CASE_ID_FIELD))),
+                    ),
+                ),
+                Arguments.of(
+                    "instanceObjectCollectionMetadata[0].displayName: must not be blank",
+                    metadataBody(
+                        instanceMetadata =
+                            collectionMetadata(metadataCollection("recipients", valueMetadata(CASE_ID_FIELD), " ")),
+                    ),
+                ),
+                Arguments.of(
+                    "categories[0].displayName: must not be blank",
+                    metadataBody(
+                        instanceMetadata = """{"categories":[{"displayName":" ","content":${valueMetadata(
+                            CASE_ID_FIELD,
+                        )}}]}""",
+                    ),
+                ),
+                Arguments.of(
+                    "categories[0].content.instanceValueMetadata[0].key: duplicate key 'caseId'",
+                    metadataBody(
+                        instanceMetadata =
+                            """
+                            {
+                              "instanceValueMetadata": [$CASE_ID_FIELD],
+                              "categories": [{"displayName":"Case","content":${valueMetadata(CASE_ID_FIELD)}}]
+                            }
+                            """.trimIndent(),
+                    ),
+                ),
+            )
+
+        @JvmStatic
+        fun oversizedMetadataRequests(): List<Arguments> {
+            val longText = "a".repeat(256)
+            val fields = valueMetadata(CASE_ID_FIELD)
+            return listOf(
+                Arguments.of(
+                    "integrationDisplayName: must be at most 255 characters",
+                    metadataBody(integrationDisplayName = longText),
+                ),
+                Arguments.of(
+                    "sourceApplicationIntegrationUri: must be at most 255 characters",
+                    metadataBody(sourceApplicationIntegrationUri = "https://example.org/".padEnd(256, 'x')),
+                ),
+                Arguments.of(
+                    "instanceMetadata.instanceValueMetadata[0].key: must be at most 255 characters",
+                    metadataBody(instanceMetadata = valueMetadata(metadataField(longText, "Case ID"))),
+                ),
+                Arguments.of(
+                    "objectMetadata.instanceValueMetadata[0].displayName: must be at most 255 characters",
+                    metadataBody(
+                        instanceMetadata =
+                            collectionMetadata(
+                                metadataCollection("recipients", valueMetadata(metadataField("caseId", longText))),
+                            ),
+                    ),
+                ),
+                Arguments.of(
+                    "instanceMetadata.instanceObjectCollectionMetadata[0].key: must be at most 255 characters",
+                    metadataBody(
+                        instanceMetadata = collectionMetadata(metadataCollection(longText, fields, "Recipients")),
+                    ),
+                ),
+                Arguments.of(
+                    "instanceMetadata.instanceObjectCollectionMetadata[0].displayName: must be at most 255 characters",
+                    metadataBody(
+                        instanceMetadata = collectionMetadata(metadataCollection("recipients", fields, longText)),
+                    ),
+                ),
+                Arguments.of(
+                    "instanceMetadata.categories[0].displayName: must be at most 255 characters",
+                    metadataBody(instanceMetadata = categoryMetadata(longText, fields)),
+                ),
+            )
+        }
+
         @Container
         @JvmStatic
         val postgres: PostgreSQLContainer = PostgreSQLContainer("postgres:16-alpine")
@@ -433,6 +679,47 @@ class IsyGravingApplicationTest {
         }
     }
 }
+
+private fun metadataBody(
+    integrationId: String = "case",
+    version: String = "2",
+    instanceMetadata: String = valueMetadata(CASE_ID_FIELD),
+    integrationDisplayName: String = "ISY Graving",
+    sourceApplicationIntegrationUri: String? = null,
+): String =
+    """
+    {
+      "sourceApplicationId": "999",
+      "sourceApplicationIntegrationId": "$integrationId",
+      "integrationDisplayName": "$integrationDisplayName",
+      "sourceApplicationIntegrationUri": ${sourceApplicationIntegrationUri?.let { "\"$it\"" } ?: "null"},
+      "version": $version,
+      "instanceMetadata": $instanceMetadata
+    }
+    """.trimIndent()
+
+private fun valueMetadata(vararg fields: String): String = """{"instanceValueMetadata":[${fields.joinToString()}]}"""
+
+private fun metadataField(
+    key: String,
+    displayName: String,
+): String = """{"key":"$key","displayName":"$displayName","type":"STRING"}"""
+
+private fun collectionMetadata(vararg collections: String): String =
+    """{"instanceObjectCollectionMetadata":[${collections.joinToString()}]}"""
+
+private fun metadataCollection(
+    key: String,
+    content: String,
+    displayName: String = key,
+): String = """{"key":"$key","displayName":"$displayName","objectMetadata":$content}"""
+
+private fun categoryMetadata(
+    displayName: String,
+    content: String,
+): String = """{"categories":[{"displayName":"$displayName","content":$content}]}"""
+
+private const val CASE_ID_FIELD = """{"key":"caseId","displayName":"Case ID","type":"STRING"}"""
 
 private const val ISY_GRAVING_CLIENT = "isygraving-client"
 private const val CONTEXT_PATH = "/beta/afk-no"

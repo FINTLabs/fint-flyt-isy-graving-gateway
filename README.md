@@ -12,6 +12,7 @@ C4 diagrams are in [docs/architecture.md](docs/architecture.md).
 | `POST` | `/api/isygraving/instances/case`                                 | Receives a case, with a `callback` URL. `202 Accepted` when it is processed               |
 | `POST` | `/api/isygraving/instances/journalpost`                          | Receives a journal post, with a `callback` URL. `202 Accepted` when it is processed       |
 | `GET`  | `/api/isygraving/instances/{sourceApplicationInstanceId}/status` | Returns `archiveCaseId` and nullable `archiveCaseSystemId`. `404` if the instance is not archived yet |
+| `POST` | `/api/isygraving/metadata`                                      | Registers a metadata version for `case` or `journalpost`. `202` after storage, `409` if the version exists |
 
 The status endpoint returns `archiveCaseId` from history-service and looks up `archiveCaseSystemId` in archive-gateway.
 The system ID is text when available and `null` when missing or when the archive lookup fails.
@@ -22,6 +23,10 @@ Only tokens from ISY Graving's NAM client are accepted (`novari.flyt.security.ex
 
 Each overlay sets `server.servlet.context-path` to its prefix, for example `/beta/fintlabs-no`, and the ingress forwards
 the full path. The paths above, and `novari.flyt.security.external.paths`, are inside that context path.
+
+Send the full set of field definitions and a new positive version number when changing metadata. The gateway
+registers it in integration configuration service for the deployment's organization. The OpenAPI document has
+request examples for both integration types.
 
 ## Technology
 
